@@ -395,3 +395,5 @@ if ($Phase -eq 'probe') {
 Reset-All
 Say "===== checks ($Phase) ====="
 $script:Checks | ForEach-Object { Write-Host $_ }
+# The step's result is this script's, not that of the last schtasks call in Reset-All.
+exit 0
