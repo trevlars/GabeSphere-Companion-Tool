@@ -1,4 +1,4 @@
-# GameSphere host stream prep — StreamTweak-style session hooks for Windows.
+# GabeSphere host stream prep — StreamTweak-style session hooks for Windows.
 param(
     [Parameter(Mandatory = $true, Position = 0)]
     [ValidateSet("start", "stop")]

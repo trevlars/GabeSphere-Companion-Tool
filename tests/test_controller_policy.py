@@ -1,4 +1,4 @@
-"""Controller policy tests for GameSphere Companion Tool."""
+"""Controller policy tests for GabeSphere Companion Tool."""
 
 from __future__ import annotations
 

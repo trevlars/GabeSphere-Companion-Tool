@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install GameSphere Companion Tool from the GitHub Release Flatpak bundle.
+# Install GabeSphere Companion Tool from the GitHub Release Flatpak bundle.
 set -euo pipefail
 
 # curl | bash pipes the script on stdin. flatpak can echo terminal CSI responses
@@ -15,18 +15,18 @@ fi
 
 TAG="${GAMESPHERE_IMPORT_REF:-}"
 if [[ -n "$TAG" ]]; then
-  BASE="https://github.com/trevlars/GameSphere-Companion-Tool/releases/download/${TAG}"
-  RAW="https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/${TAG}"
+  BASE="https://github.com/trevlars/GabeSphere-Companion-Tool/releases/download/${TAG}"
+  RAW="https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/${TAG}"
 else
-  BASE="https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download"
-  RAW="https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/main"
+  BASE="https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download"
+  RAW="https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/main"
 fi
 BUNDLE="${TMPDIR:-/tmp}/io.github.trevlars.GamesphereImportTool.flatpak"
 LIB_TMP="$(mktemp)"
 cleanup() { rm -f "$LIB_TMP"; }
 trap cleanup EXIT
 
-echo "==> GameSphere Companion Tool (${TAG:-latest}) — Flatpak install"
+echo "==> GabeSphere Companion Tool (${TAG:-latest}) — Flatpak install"
 curl -fsSL "${BASE}/io.github.trevlars.GamesphereImportTool.flatpak" -o "${BUNDLE}"
 flatpak install --user -y "${BUNDLE}" </dev/null
 rm -f "${BUNDLE}"
@@ -53,7 +53,7 @@ else
     mkdir -p "$unit_dir"
     cat >"$unit_dir/gamesphere-import-update.service" <<'EOF'
 [Unit]
-Description=GameSphere Companion Tool auto-update from GitHub Releases
+Description=GabeSphere Companion Tool auto-update from GitHub Releases
 After=network-online.target
 Wants=network-online.target
 
@@ -68,7 +68,7 @@ WantedBy=default.target
 EOF
     cat >"$unit_dir/gamesphere-import-update.timer" <<'EOF'
 [Unit]
-Description=Daily GameSphere Companion Tool update check
+Description=Daily GabeSphere Companion Tool update check
 
 [Timer]
 OnBootSec=5min

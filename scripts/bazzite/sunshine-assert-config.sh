@@ -35,7 +35,7 @@ ensure encoder nvenc
 ensure capture kms
 ensure adapter_name /dev/dri/renderD128
 ensure system_tray disabled
-# Baseline Trevor/GameSphere profile (gyro + touchpad). Per-stream override:
+# Baseline Trevor/GabeSphere profile (gyro + touchpad). Per-stream override:
 # bazzite-sunshine-set-gamepad.sh switches to x360 for playroom Steam Link only.
 ensure gamepad ds5
 ensure motion_as_ds4 enabled

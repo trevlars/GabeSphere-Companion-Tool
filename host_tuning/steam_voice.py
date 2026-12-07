@@ -1,6 +1,6 @@
-"""Steam voice input → GameSphere Mic (PipeWire source id on Linux).
+"""Steam voice input → GabeSphere Mic (PipeWire source id on Linux).
 
-On a GameSphere stream, force Steam's selectedMic + Pulse default source to
+On a GabeSphere stream, force Steam's selectedMic + Pulse default source to
 ``gamesphere_mic`` so Discord/Steam Voice hear the phone uplink without hunting
 settings. Steam Link / DualSense paths are left alone.
 """
@@ -38,7 +38,7 @@ def _voice_settings_re(uid: str) -> re.Pattern[str]:
 
 
 def _default_voice_settings(mic_id: str) -> Dict:
-    # GameSphere Mic is already cleaned on the phone (Speex/HPF/gate). Steam's
+    # GabeSphere Mic is already cleaned on the phone (Speex/HPF/gate). Steam's
     # NS/EC/AGC on top makes the uplink thin/pump-y — keep Steam DSP off.
     return {
         "inputGain": 1,
@@ -146,7 +146,7 @@ def configure_steam_voice_mic(
             raw = m.group(2).replace('\\"', '"')
             settings = json.loads(raw)
             old = settings.get("selectedMic")
-            # Always keep GameSphere Mic free of Steam's second DSP pass.
+            # Always keep GabeSphere Mic free of Steam's second DSP pass.
             want_clean = (
                 settings.get("noiseCancellation") is True
                 or settings.get("echoCancellation") is True
@@ -187,12 +187,12 @@ def configure_steam_voice_mic(
 
 
 def is_gamesphere_stream_client() -> bool:
-    """True when the active / imminent Sunshine client is GameSphere (not Steam Link)."""
+    """True when the active / imminent Sunshine client is GabeSphere (not Steam Link)."""
     name = (os.environ.get("SUNSHINE_CLIENT_NAME") or "").strip().lower()
     if name:
         if "steam link" in name or "steamlink" in name or name in {"steamlink", "steam-link"}:
             return False
-        if any(tok in name for tok in ("gamesphere", "roth", "iphone", "ipad", "ios", "apple")):
+        if any(tok in name for tok in ("gabesphere", "gamesphere", "roth", "iphone", "ipad", "ios", "apple")):
             return True
 
     remote = _read_runtime("bazzite-sunshine-remote-xbox-p1").strip().lower()
@@ -207,7 +207,7 @@ def is_gamesphere_stream_client() -> bool:
     if "gamesphere" in ctx:
         return True
 
-    # Controllers / peers: "other" = GameSphere/iPhone; "steamlink" = playroom box.
+    # Controllers / peers: "other" = GabeSphere/iPhone; "steamlink" = playroom box.
     try:
         from host_tuning import controller_policy
         from host_tuning.config import load_config
@@ -242,7 +242,7 @@ def _write_runtime(path: str, text: str) -> None:
 
 
 def apply_for_gamesphere_stream(mic_id: str = DEFAULT_MIC) -> Dict:
-    """Ensure GameSphere Mic exists and Steam + Pulse select it (GameSphere clients only)."""
+    """Ensure GabeSphere Mic exists and Steam + Pulse select it (GabeSphere clients only)."""
     if os.name == "nt":
         return {"ok": True, "skipped": "windows"}
     if not is_gamesphere_stream_client():
@@ -280,7 +280,7 @@ def apply_for_gamesphere_stream(mic_id: str = DEFAULT_MIC) -> Dict:
 
 
 def restore_after_stream() -> Dict:
-    """Clear the GameSphere stream mic pin and restore the prior Pulse default."""
+    """Clear the GabeSphere stream mic pin and restore the prior Pulse default."""
     flag = _stream_mic_flag()
     prev_path = _stream_mic_prev()
     had_flag = os.path.isfile(flag)

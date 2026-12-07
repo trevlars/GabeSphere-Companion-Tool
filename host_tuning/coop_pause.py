@@ -1,6 +1,6 @@
 """Auto-pause when any of 2–4 streaming clients is dropping lots of frames.
 
-Host GameSphere injects the same Start/Menu pulse used by the Swap overlay.
+Host GabeSphere injects the same Start/Menu pulse used by the Swap overlay.
 Guests never see Resume/Quit chrome from this path.
 """
 

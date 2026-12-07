@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  GameSphere Companion host daemon — LaunchAgent template.
+  GabeSphere Companion host daemon — LaunchAgent template.
   `main.py --host-daemon-install` writes a copy with real ProgramArguments
   into ~/Library/LaunchAgents/. KeepAlive restarts on crash; this does not
   touch Sunshine. No .app bundle is shipped.

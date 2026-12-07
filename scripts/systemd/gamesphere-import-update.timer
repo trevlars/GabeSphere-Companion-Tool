@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily GameSphere Companion Tool update check
+Description=Daily GabeSphere Companion Tool update check
 
 [Timer]
 OnBootSec=5min

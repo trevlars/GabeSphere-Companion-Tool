@@ -1,4 +1,4 @@
-"""Local Steam playtime for GameSphere — no Web API key.
+"""Local Steam playtime for GabeSphere — no Web API key.
 
 Reads `userdata/*/config/localconfig.vdf` (Playtime minutes + LastPlayed),
 `userdata/*/7/remote/sharedconfig.vdf` (LastPlayed), and shortcut

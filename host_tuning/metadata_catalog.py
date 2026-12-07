@@ -1,4 +1,4 @@
-"""Owned Steam apps + ROM hashes for GameSphere library / achievements.
+"""Owned Steam apps + ROM hashes for GabeSphere library / achievements.
 
 HOSTINFO carries a compact catalog so iOS can match RetroAchievements without a
 Web API key on the host. ROM hashes follow the RetroAchievements MD5-of-file

@@ -1,4 +1,4 @@
-"""Steam voice input preference for GameSphere Mic."""
+"""Steam voice input preference for GabeSphere Mic."""
 
 from __future__ import annotations
 

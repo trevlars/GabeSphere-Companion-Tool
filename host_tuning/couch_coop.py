@@ -694,7 +694,7 @@ def write_runtime(pads: List[Pad], lock: Optional[List[Optional[str]]] = None) -
         logging.warning("couch_coop: write json failed: %s", exc)
 
     env_lines = [
-        "# Written by GameSphere Companion (host_tuning.couch_coop). Game-agnostic P1-P4.",
+        "# Written by GabeSphere Companion (host_tuning.couch_coop). Game-agnostic P1-P4.",
         "export GAMESPHERE_COUCH_COOP=1",
         "export SDL_GAMECONTROLLER_IGNORE_DEVICES=0x28de/0x11ff",
         "export SDL_HIDAPI_IGNORE_DEVICES=0x28de/0x11ff",

@@ -1,4 +1,4 @@
-"""Host-side quit backup when GameSphere sends SESSIONEND host_quit.
+"""Host-side quit backup when GabeSphere sends SESSIONEND host_quit.
 
 Moonlight /cancel from the phone is primary (prep-cmd undo → gamesphere-*-close).
 If /cancel fails or never arrives, Companion closes the running Sunshine app locally.

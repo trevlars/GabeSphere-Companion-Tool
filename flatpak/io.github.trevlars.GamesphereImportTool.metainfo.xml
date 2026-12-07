@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.trevlars.GamesphereImportTool</id>
-  <name>GameSphere Companion Tool</name>
-  <summary>Sync Steam into Sunshine for GameSphere streaming</summary>
+  <name>GabeSphere Companion Tool</name>
+  <summary>Sync Steam into Sunshine for GabeSphere streaming</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>
       Populates Sunshine or Apollo with your Steam library and Non-Steam shortcuts —
-      cover art, launch commands, and host tuning for GameSphere / Moonlight clients.
+      cover art, launch commands, and host tuning for GabeSphere / Moonlight clients.
     </p>
   </description>
   <launchable type="desktop-id">io.github.trevlars.GamesphereImportTool.desktop</launchable>
-  <url type="homepage">https://github.com/trevlars/GameSphere-Companion-Tool</url>
+  <url type="homepage">https://github.com/trevlars/GabeSphere-Companion-Tool</url>
   <developer_name>Trevor</developer_name>
   <releases>
     <release version="1.3.0" date="2026-09-13"/>

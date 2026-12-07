@@ -17,7 +17,7 @@ from host_tuning.config import HostTuningConfig, load_config, save_config
 # Sunshine host virtual pad + bazzite-controller-detect stream_gamepad env.
 CONTEXTS: Dict[str, Dict[str, str]] = {
     "gamesphere-ds5": {
-        "label": "GameSphere (DualSense)",
+        "label": "GabeSphere (DualSense)",
         "sunshine_gamepad": "ds5",
         "motion_as_ds4": "enabled",
         "touchpad_as_ds4": "enabled",
@@ -25,7 +25,7 @@ CONTEXTS: Dict[str, Dict[str, str]] = {
         "remote_xbox_p1": "never",
     },
     "gamesphere-x360": {
-        "label": "GameSphere (Xbox 360)",
+        "label": "GabeSphere (Xbox 360)",
         "sunshine_gamepad": "x360",
         "motion_as_ds4": "disabled",
         "touchpad_as_ds4": "disabled",
@@ -358,7 +358,7 @@ def prep_stream(
     }
 
     # Stream-wide clone hiding breaks Proton games (they read only Steam Input clones).
-    # GameSphere streams leave it to couch_coop, which hides only while an emulator runs.
+    # GabeSphere streams leave it to couch_coop, which hides only while an emulator runs.
     if cfg.controller_hide_steam_clones and CONTEXTS[state.context]["remote_xbox_p1"] == "always":
         actions["hide_steam_clones"] = hide_steam_x360_clones()
         actions["clone_watch"] = start_steam_clone_watch()

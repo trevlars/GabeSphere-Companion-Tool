@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GameSphere host stream prep — StreamTweak-style session hooks for Linux/Bazzite.
+# GabeSphere host stream prep — StreamTweak-style session hooks for Linux/Bazzite.
 # Installed to ~/.local/bin/gamesphere-host-prep.sh by install-linux.sh or --host-tuning-apply
 set -euo pipefail
 

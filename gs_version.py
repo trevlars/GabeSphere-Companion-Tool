@@ -1,8 +1,8 @@
 """Single version string for CLI, GUI, and GitHub auto-update."""
 
-__version__ = "1.5.38"
+__version__ = "1.5.39"
 GITHUB_OWNER = "trevlars"
-GITHUB_REPO = "GameSphere-Companion-Tool"
+GITHUB_REPO = "GabeSphere-Companion-Tool"
 GITHUB_RELEASES_API = (
     f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases"
 )

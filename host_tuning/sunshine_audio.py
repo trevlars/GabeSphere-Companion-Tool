@@ -127,8 +127,12 @@ def _set_keys(text: str, updates: Dict[str, str]) -> str:
     text = "".join(kept)
     suffix = "" if text.endswith("\n") or not text else "\n"
     block = suffix
-    if "GameSphere Companion stream audio" not in text:
-        block += "\n# GameSphere Companion stream audio (Opus channels must match capture tap)\n"
+    # A conf written before the rename carries the earlier name in this comment.
+    if not any(
+        marker in text
+        for marker in ("GabeSphere Companion stream audio", "GameSphere Companion stream audio")
+    ):
+        block += "\n# GabeSphere Companion stream audio (Opus channels must match capture tap)\n"
     for key, value in updates.items():
         block += f"{key} = {value}\n"
     return text + block

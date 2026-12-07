@@ -1,21 +1,21 @@
-# GameSphere Companion Tool
+# GabeSphere Companion Tool
 
-Formerly **GameSphere Import Tool**. Install names are unchanged: `gamesphere-import`, Flatpak `io.github.trevlars.GamesphereImportTool`, Windows `GamesphereImportTool.exe`.
+Install names are unchanged from earlier versions: `gamesphere-import`, Flatpak `io.github.trevlars.GamesphereImportTool`, Windows `GamesphereImportTool.exe`.
 
-Desktop companion for **[GameSphere](https://github.com/trevlars/GameSphere)** on iOS, iPadOS, and tvOS — and any Moonlight client — when you stream from a **Sunshine** or **Apollo** PC. It fills your host with games and cover art, then keeps the PC paired for invites, couch co-op, voice, and session features.
+Desktop companion for **[GabeSphere](https://www.gabesphere.com)** on iOS, iPadOS, and tvOS — and any Moonlight client — when you stream from a **Sunshine** or **Apollo** PC. It fills your host with games and cover art, then keeps the PC paired for invites, couch co-op, voice, and session features.
 
 <p align="center">
-  <a href="https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest"><strong>⬇ Download latest release</strong></a>
+  <a href="https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest"><strong>⬇ Download latest release</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/USER-GUIDE.md">User guide</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">What's new</a>
   &nbsp;·&nbsp;
-  <a href="https://testflight.apple.com/join/yPRfgBVj">GameSphere TestFlight</a>
+  <a href="https://testflight.apple.com/join/yPRfgBVj">GabeSphere TestFlight</a>
 </p>
 
 <p align="center">
-  <img src="assets/readme-screenshot.png" alt="GameSphere Companion Tool on Windows" width="720">
+  <img src="assets/readme-screenshot.png" alt="GabeSphere Companion Tool on Windows" width="720">
   <br>
   <sub><b>Windows</b> — download <code>GamesphereImportTool.exe</code>, run as administrator, click <b>Run importer</b>.</sub>
 </p>
@@ -34,13 +34,13 @@ Desktop companion for **[GameSphere](https://github.com/trevlars/GameSphere)** o
 | **Session telemetry** | Pause-on-lag, grades, playtime from local Steam `localconfig.vdf` (no Web API key). |
 | **Host tuning** *(optional)* | Link speed, HDR/audio prep, NVIDIA snapshot, managed apps — off until you opt in. |
 
-Built for [GameSphere](https://github.com/trevlars/GameSphere). Works with official Moonlight and other Moonlight-compatible clients for library sync; bridge features need GameSphere (or a host that speaks the same protocol — see [CLIENT_BRIDGE.md](docs/CLIENT_BRIDGE.md)).
+Built for [GabeSphere](https://www.gabesphere.com). Works with official Moonlight and other Moonlight-compatible clients for library sync; bridge features need GabeSphere (or a host that speaks the same protocol — see [CLIENT_BRIDGE.md](docs/CLIENT_BRIDGE.md)).
 
 ---
 
 ## Who it's for
 
-You run **Sunshine**, **Apollo**, **Vibeshine**, or **Vibepollo** on a Windows or Linux gaming PC (Steam Deck, Bazzite, desktop) and use **GameSphere** (or Moonlight for library-only) on Apple devices. You want one installer that sets up `apps.json` *and* the always-on host daemon — no hand-editing config or copying one-off scripts.
+You run **Sunshine**, **Apollo**, **Vibeshine**, or **Vibepollo** on a Windows or Linux gaming PC (Steam Deck, Bazzite, desktop) and use **GabeSphere** (or Moonlight for library-only) on Apple devices. You want one installer that sets up `apps.json` *and* the always-on host daemon — no hand-editing config or copying one-off scripts.
 
 ---
 
@@ -48,7 +48,7 @@ You run **Sunshine**, **Apollo**, **Vibeshine**, or **Vibepollo** on a Windows o
 
 ### Windows
 
-1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest).
+1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
 2. **Right-click → Run as administrator** (writes under Program Files).
 3. Pick **Sunshine** or **Apollo**, click **Run importer**.
 
@@ -57,20 +57,20 @@ The host daemon registers at logon automatically. Closing the wizard does not st
 ### Linux — Flatpak (recommended)
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
 flatpak run io.github.trevlars.GamesphereImportTool
 ```
 
 ### Linux — shell installer (git checkout, systemd, udev, Decky)
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
 ```
 
 ### Linux — AppImage (portable, no daemon)
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
 chmod +x GameSphere-Import-Tool-x86_64.AppImage
 ./GameSphere-Import-Tool-x86_64.AppImage
 ```
@@ -112,7 +112,7 @@ First-run checklist: [docs/USER-GUIDE.md#first-run-checklist](docs/USER-GUIDE.md
 - **Streaming host:** [Sunshine](https://github.com/LizardByte/Sunshine) or [Apollo](https://github.com/ClassicOldSong/Apollo) (Vibeshine/Vibepollo auto-detected).
 - **Steam** library with valid `libraryfolders.vdf` (Linux/macOS: Steam running or paths detectable).
 - **Router:** UPnP or NAT-PMP enabled for WAN invites (Companion maps game ports per session).
-- **GameSphere client:** [TestFlight](https://testflight.apple.com/join/yPRfgBVj) or App Store when available. Pair on LAN before WAN.
+- **GabeSphere client:** [TestFlight](https://testflight.apple.com/join/yPRfgBVj) or App Store when available. Pair on LAN before WAN.
 - **Optional:** SteamGridDB API key for missing art; APNs Auth Key (`.p8`) for lock-screen Wanna play — [APNS.md](docs/APNS.md).
 
 You usually do **not** need a `.env` on a standard install.
@@ -124,12 +124,12 @@ You usually do **not** need a `.env` on a standard install.
 | Step | Action |
 |------|--------|
 | First run | Import once; wait for host restart. Daemon keeps running after. |
-| Client | Open GameSphere or Moonlight — games appear with art. Pair on LAN. |
+| Client | Open GabeSphere or Moonlight — games appear with art. Pair on LAN. |
 | Co-op / WAN / voice | Leave the daemon running; you do not keep the import window open. |
 | New games | Re-run import when you install something new. |
 | Preview | **Dry run** in the GUI or `--dry-run` on CLI. |
 
-**Updates:** [GitHub Releases](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest). Windows GUI checks on launch; Linux Flatpak/git installs use `gamesphere-import-update.timer`. Set `GAMESPHERE_AUTO_UPDATE=apply` to install without prompting, or `GAMESPHERE_AUTO_UPDATE=0` to disable.
+**Updates:** [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). Windows GUI checks on launch; Linux Flatpak/git installs use `gamesphere-import-update.timer`. Set `GAMESPHERE_AUTO_UPDATE=apply` to install without prompting, or `GAMESPHERE_AUTO_UPDATE=0` to disable.
 
 ---
 
@@ -164,8 +164,8 @@ Companion maps these when Invite / Wanna play / a stream starts, then drops them
 **Run from source** (Python 3.12+, [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-git clone https://github.com/trevlars/GameSphere-Companion-Tool.git
-cd GameSphere-Companion-Tool
+git clone https://github.com/trevlars/GabeSphere-Companion-Tool.git
+cd GabeSphere-Companion-Tool
 uv sync
 uv run main.py --print-config          # detect paths
 uv run main.py --dry-run               # preview import

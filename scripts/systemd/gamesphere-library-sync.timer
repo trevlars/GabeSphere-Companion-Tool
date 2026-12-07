@@ -1,5 +1,5 @@
 [Unit]
-Description=Auto-sync Steam / Non-Steam shortcuts into Sunshine for GameSphere
+Description=Auto-sync Steam / Non-Steam shortcuts into Sunshine for GabeSphere
 
 [Timer]
 OnBootSec=3min

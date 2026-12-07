@@ -31,9 +31,9 @@ SANDBOX_HOST = "api.sandbox.push.apple.com"
 PROD_HOST = "api.push.apple.com"
 NO_KEY_SENTENCE = (
     "Lock-screen Wanna play needs an APNs Auth Key (.p8) on this PC — "
-    "friends still get the ping if GameSphere is open."
+    "friends still get the ping if GabeSphere is open."
 )
-READY_SENTENCE = "Lock-screen Wanna play is on — Apple push will wake GameSphere on paired devices."
+READY_SENTENCE = "Lock-screen Wanna play is on — Apple push will wake GabeSphere on paired devices."
 _JWT_TTL = 50 * 60
 _lock = threading.Lock()
 _jwt_cache: Dict[str, Any] = {"token": "", "exp": 0.0, "sig": ""}

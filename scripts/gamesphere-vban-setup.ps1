@@ -1,8 +1,8 @@
-# GameSphere mic → PC (Windows): VB-CABLE + OSS VBAN feeder.
+# GabeSphere mic → PC (Windows): VB-CABLE + OSS VBAN feeder.
 # Protocol: VBAN stream name GameSphere, UDP 6980.
 # Does NOT bundle VB-CABLE — downloads the official zip after the user accepts
 # VB-Audio donationware terms. Does NOT install VoiceMeeter.
-# Does not change GameSphere iOS.
+# Does not change GabeSphere iOS.
 #
 # Actions:
 #   info       Print LAN IPs + defaults (no changes)
@@ -40,7 +40,7 @@ function Get-LanIPv4 {
 
 function Write-Card {
     Write-Host ""
-    Write-Host "=== GameSphere Mic to PC ==="
+    Write-Host "=== GabeSphere Mic to PC ==="
     Write-Host "Stream name : $StreamName"
     Write-Host "UDP port    : $Port"
     Write-Host "LAN IP(s)   :"
@@ -51,7 +51,7 @@ function Write-Card {
         foreach ($ip in $ips) { Write-Host "  $ip" }
     }
     Write-Host ""
-    Write-Host "In GameSphere: Settings → Send mic to PC → enter a LAN IP above."
+    Write-Host "In GabeSphere: Settings → Send mic to PC → enter a LAN IP above."
     Write-Host "Then stream → Mic chip on. Discord/OBS microphone: CABLE Output."
     Write-Host ""
 }
@@ -178,14 +178,14 @@ function Write-StatusHtml {
     $html = @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>GameSphere Mic to PC</title>
+<title>GabeSphere Mic to PC</title>
 <style>
  body{font-family:Segoe UI,system-ui,sans-serif;background:#111;color:#eee;max-width:40rem;margin:2rem auto;padding:0 1rem}
  h1{color:#e85d4c} code{background:#222;padding:.15rem .4rem;border-radius:4px;font-size:1.25rem}
  .big{font-size:2rem;font-weight:700;letter-spacing:.02em}
 </style></head><body>
 <h1>Mic to PC ready</h1>
-<p>In GameSphere → <b>Send mic to PC</b>, enter:</p>
+<p>In GabeSphere → <b>Send mic to PC</b>, enter:</p>
 <p class="big"><code>$primary</code></p>
 <p>Port <code>$Port</code> · stream <code>$StreamName</code></p>
 <ul>$ipList</ul>
@@ -203,7 +203,7 @@ switch ($Action) {
     "open-docs" {
         $doc = Join-Path $PSScriptRoot "..\docs\MIC-TO-PC.md"
         if (Test-Path $doc) { Start-Process $doc }
-        else { Start-Process "https://github.com/trevlars/GameSphere-Companion-Tool/blob/main/docs/MIC-TO-PC.md" }
+        else { Start-Process "https://github.com/trevlars/GabeSphere-Companion-Tool/blob/main/docs/MIC-TO-PC.md" }
         break
     }
     "info" {
@@ -223,7 +223,7 @@ switch ($Action) {
         exit $rc
     }
     "setup" {
-        Write-Host "=== GameSphere Mic to PC — automatic setup ==="
+        Write-Host "=== GabeSphere Mic to PC — automatic setup ==="
         Write-Host "Uses VB-CABLE (VB-Audio donationware) + Companion Tool’s VBAN feeder."
         Write-Host "Does not install VoiceMeeter."
         Write-Host ""
@@ -240,7 +240,7 @@ switch ($Action) {
             Write-Host "VB-CABLE installed. Reboot Windows so CABLE Input / CABLE Output appear, then start a stream."
             exit 3010
         }
-        Write-Host "Done. Enter a LAN IP above in GameSphere. Discord mic: CABLE Output."
+        Write-Host "Done. Enter a LAN IP above in GabeSphere. Discord mic: CABLE Output."
         exit 0
     }
 }

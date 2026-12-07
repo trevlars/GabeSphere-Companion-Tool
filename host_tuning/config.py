@@ -60,7 +60,7 @@ class HostTuningConfig:
     host_tiles_enabled: bool = False
     host_tiles_desktop_source: str = ""
     host_tiles_steam_source: str = ""
-    # TCP bridge for GameSphere / Moonlight clients (TCP 47998 — StreamTweak-compatible subset)
+    # TCP bridge for GabeSphere / Moonlight clients (TCP 47998 — StreamTweak-compatible subset)
     bridge_enabled: bool = False
     bridge_port: int = 47998
     bridge_require_auth: bool = False

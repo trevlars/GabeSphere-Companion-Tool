@@ -1,6 +1,6 @@
 """Buddy-mode controller relay (UDP).
 
-A "buddy" is a second GameSphere device whose gamepad is merged into the host
+A "buddy" is a second GabeSphere device whose gamepad is merged into the host
 phone's Sunshine controller slot instead of getting its own P2 pad. The buddy
 device never sends controller reports to Sunshine; it sends compact input
 frames here and the host phone merges them into its own P1 report.

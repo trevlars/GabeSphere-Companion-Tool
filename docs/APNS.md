@@ -8,22 +8,22 @@ This is **token-based APNs** from the host daemon. Not Firebase. **Do not** use 
 
 One Auth Key works for **both** sandbox and production. The device token picks the server:
 
-| GameSphere build | `PLAYREG` environment | APNs host |
+| GabeSphere build | `PLAYREG` environment | APNs host |
 |---|---|---|
 | Debug (current **1(115)**) | `development` / sandbox | `api.sandbox.push.apple.com` |
 | TestFlight / App Store | `production` | `api.push.apple.com` |
 
-Without a `.p8` on the PC, **nothing crashes**. Friends still get Wanna play via `PLAYPENDING` poll while GameSphere is open. `wanna status` / `pushStatus` / `wanStatus` say one sentence that lock-screen push needs the key.
+Without a `.p8` on the PC, **nothing crashes**. Friends still get Wanna play via `PLAYPENDING` poll while GabeSphere is open. `wanna status` / `pushStatus` / `wanStatus` say one sentence that lock-screen push needs the key.
 
 ---
 
 ## One-time: create the APNs Auth Key
 
-1. Sign in at [https://developer.apple.com/account](https://developer.apple.com/account) (GameSphere team **ABG342Z7V2**).
+1. Sign in at [https://developer.apple.com/account](https://developer.apple.com/account) (GabeSphere team **ABG342Z7V2**).
 2. Open **Certificates, Identifiers & Profiles**.
 3. Left sidebar → **Keys**.
 4. Click **+** (Create a key).
-5. **Key Name:** `GameSphere Companion APNs` (any label is fine).
+5. **Key Name:** `GabeSphere Companion APNs` (any label is fine).
 6. Enable **Apple Push Notifications service (APNs)** — that checkbox only. Do **not** enable In-App Purchase, DeviceCheck, or MusicKit.
 7. **Continue** → **Register**.
 8. **Download** the `.p8`. Apple shows it **once**. Filename looks like `AuthKey_XXXXXXXXXX.p8`.
@@ -104,8 +104,8 @@ Paired devices send `apnsToken` + `apnsEnvironment` on `PLAYREG`. Companion stor
 
 ## Checklist if lock-screen is silent
 
-- On the phone/iPad: Settings → GameSphere → **Allow Notifications**.
+- On the phone/iPad: Settings → GabeSphere → **Allow Notifications**.
 - Debug 115 → sandbox. TestFlight → production. Same `.p8`.
-- `PLAYREG` must have run after the token was granted (open GameSphere on the friend device on LAN).
+- `PLAYREG` must have run after the token was granted (open GabeSphere on the friend device on LAN).
 - `curl --http2` and `openssl` talk to Apple (installed on typical Linux Sunshine hosts).
 - Bridge log line `APNs sent env=development http=200` (never prints the key).

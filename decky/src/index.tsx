@@ -107,7 +107,7 @@ function formatMicLabel(status: Status | null, loading: boolean): string {
     return status ? "Idle — appears when voice starts" : "—";
   }
   if (mic.detail) return mic.detail;
-  if (mic.pcMicReady || mic.pipewireSourcePresent) return "GameSphere Mic ready";
+  if (mic.pcMicReady || mic.pipewireSourcePresent) return "GabeSphere Mic ready";
   return "Idle — appears when voice starts";
 }
 
@@ -369,7 +369,7 @@ function Content() {
             onClick={() => runAction("Mic setup", () => runSetupMic())}
             disabled={busy || !installed}
           >
-            Set up GameSphere Mic
+            Set up GabeSphere Mic
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
@@ -568,9 +568,9 @@ function Content() {
 }
 
 export default definePlugin(() => ({
-  name: "GameSphere Companion Tool",
+  name: "GabeSphere Companion Tool",
   titleView: (
-    <div className={staticClasses.Title}>GameSphere Companion Tool</div>
+    <div className={staticClasses.Title}>GabeSphere Companion Tool</div>
   ),
   content: <Content />,
   icon: <FaSatelliteDish />,

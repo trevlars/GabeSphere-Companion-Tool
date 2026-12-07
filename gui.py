@@ -1,5 +1,5 @@
 """
-GameSphere Companion Tool — Windows GUI.
+GabeSphere Companion Tool — Windows GUI.
 Configure paths, API key, and run the importer for Sunshine or Apollo.
 """
 
@@ -129,7 +129,7 @@ def save_env_to_file(values, host="sunshine"):
     """Write config dict to .env."""
     path = get_dotenv_path()
     lines = [
-        "# GameSphere Companion Tool configuration",
+        "# GabeSphere Companion Tool configuration",
         "# Edit here or use the GUI. HOST = sunshine | apollo",
         "",
         f"HOST={host}",
@@ -240,7 +240,7 @@ def run_automation(env_vars, dry_run, verbose, no_restart, log_queue, remove_gam
     log_queue.put(("done",))
 
 
-# GameSphere UI font (same family as tvOS app body/text, not the big title font)
+# GabeSphere UI font (same family as tvOS app body/text, not the big title font)
 if sys.platform == "darwin":
     _GS_FONT_FAMILY = "SF Pro Text"    # UI/body font in Apple apps (not SF Pro Display)
 elif sys.platform == "win32":
@@ -250,13 +250,13 @@ else:
 
 
 def _gs_font(size=13, weight="normal"):
-    """Font in GameSphere style (SF Pro–like per platform). Returns CTkFont or (family, size, weight) for tk."""
+    """Font in GabeSphere style (SF Pro–like per platform). Returns CTkFont or (family, size, weight) for tk."""
     if HAS_CTK:
         return ctk.CTkFont(family=_GS_FONT_FAMILY, size=size, weight=weight)
     return (_GS_FONT_FAMILY, size, weight)
 
 
-# GameSphere accent (red from app icon) — buttons, cells, entries
+# GabeSphere accent (red from app icon) — buttons, cells, entries
 if HAS_CTK:
     _GS_COLOR = ("#C42E1A", "#8B1A10")   # standard/darker red (cells, entries, unselected host btn)
     _GS_HOVER = ("#A32615", "#6D150C")   # hover
@@ -271,12 +271,12 @@ def _cell_red_kw():
 
 
 def _icon_path():
-    """Path to GameSphere logo for window icon (script dir or PyInstaller bundle)."""
+    """Path to GabeSphere logo for window icon (script dir or PyInstaller bundle)."""
     root = getattr(sys, "_MEIPASS", _base_dir())
     return os.path.join(root, "assets", "gamesphere_logo.png")
 
 
-# GameSphere gradient (lighter top -> darker bottom, from app icon)
+# GabeSphere gradient (lighter top -> darker bottom, from app icon)
 _GS_GRADIENT_TOP = "#C42E1A"
 _GS_GRADIENT_BOTTOM = "#8B1A10"
 
@@ -299,7 +299,7 @@ class SunshineGUI:
             ctk.set_appearance_mode("dark")
             ctk.set_default_color_theme("blue")
         self.root = ctk.CTk() if HAS_CTK else tk.Tk()
-        self.root.title(f"GameSphere Companion Tool  v{APP_VERSION}")
+        self.root.title(f"GabeSphere Companion Tool  v{APP_VERSION}")
         self.root.minsize(640, 620)
         self.root.geometry("760x820")
         self._set_app_icon()
@@ -542,7 +542,7 @@ class SunshineGUI:
         self.remove_games_btn.pack(side="left", padx=(0, 8))
         self.update_btn = self._button(btn_frame, "Check for updates", self._on_check_updates)
         self.update_btn.pack(side="left", padx=(0, 8))
-        self.mic_btn = self._button(btn_frame, "Set up mic for GameSphere", self._on_setup_mic)
+        self.mic_btn = self._button(btn_frame, "Set up mic for GabeSphere", self._on_setup_mic)
         self.mic_btn.pack(side="left")
 
         # Log (scrollable; gets most of the vertical space)
@@ -677,8 +677,8 @@ class SunshineGUI:
         plat = platform_label()
         if sys.platform == "win32":
             accept = messagebox.askyesno(
-                "Set up mic for GameSphere",
-                "GameSphere sends the phone mic to this PC over VBAN.\n\n"
+                "Set up mic for GabeSphere",
+                "GabeSphere sends the phone mic to this PC over VBAN.\n\n"
                 "On Windows we install VB-CABLE (VB-Audio donationware — "
                 "not open source, not bundled) and start a small feeder "
                 "that plays the phone into CABLE Input.\n\n"
@@ -692,7 +692,7 @@ class SunshineGUI:
                 return
         else:
             if not messagebox.askyesno(
-                "Set up mic for GameSphere",
+                "Set up mic for GabeSphere",
                 f"Set up mic receive on {plat}?\n\n"
                 "Linux uses PipeWire’s open-source VBAN module "
                 "(stream GameSphere, UDP 6980).\n\n"
@@ -707,7 +707,7 @@ class SunshineGUI:
         except Exception:
             pass
         self.log_text.configure(state="normal")
-        self.log_text.insert("end", f"\n=== Set up mic for GameSphere ({plat}) ===\n")
+        self.log_text.insert("end", f"\n=== Set up mic for GabeSphere ({plat}) ===\n")
         self.log_text.configure(state="disabled")
         self.log_queue = getattr(self, "log_queue", None) or queue.Queue()
         thread = threading.Thread(target=self._setup_mic_worker, daemon=True)
@@ -752,7 +752,7 @@ class SunshineGUI:
             messagebox.showinfo(
                 "Mic to PC",
                 f"Mic receive is set up.\n\n"
-                f"In GameSphere → Send mic to PC, enter:\n{ip_line}\n\n"
+                f"In GabeSphere → Send mic to PC, enter:\n{ip_line}\n\n"
                 f"Port 6980 · stream GameSphere\n\n"
                 f"Discord microphone: CABLE Output\n\n"
                 f"{getattr(result, 'recording_device_hint', '') or ''}".strip()
@@ -806,7 +806,7 @@ class SunshineGUI:
             "Download and install it now? The app will relaunch after the update."
             f"{extra}"
         )
-        if not messagebox.askyesno("Update GameSphere Companion Tool", msg):
+        if not messagebox.askyesno("Update GabeSphere Companion Tool", msg):
             return
         self._apply_update_now(info)
 
@@ -836,7 +836,7 @@ class SunshineGUI:
                 "Update downloaded",
                 f"Version {info.get('latest')} is ready.\n\n{dest}\n\n"
                 "The app will close and restart on the new version. "
-                "If it does not reopen, launch GameSphere Companion again.",
+                "If it does not reopen, launch GabeSphere Companion again.",
             )
         else:
             messagebox.showinfo(
@@ -904,7 +904,7 @@ class SunshineGUI:
         except tk.TclError:
             return  # window went away mid-update
         for text in banners:
-            self.root.after(0, lambda t=text: messagebox.showinfo("GameSphere Companion Tool", t))
+            self.root.after(0, lambda t=text: messagebox.showinfo("GabeSphere Companion Tool", t))
         self._schedule_poll()
 
     def _trim_log(self):
@@ -959,7 +959,7 @@ def main():
         app = SunshineGUI()
         app.run()
     except Exception as e:
-        messagebox.showerror("GameSphere Companion Tool — Error", f"The application failed to start:\n\n{e}")
+        messagebox.showerror("GabeSphere Companion Tool — Error", f"The application failed to start:\n\n{e}")
         raise
 
 

@@ -1,4 +1,4 @@
-"""In-stream voice mixer for GameSphere clients + host virtual mic.
+"""In-stream voice mixer for GabeSphere clients + host virtual mic.
 
 Clients send mono voice over UDP (GSVC). Companion mixes those packets only
 and sends each client the mix minus itself (PCM downlink for compatibility).
@@ -8,7 +8,7 @@ Uplink codecs:
   - GSVC v2 — Opus (Auto / Data saver ABR on the phone)
 
 PC mic path (Linux/PipeWire): slot 0 uplink is written into a virtual capture
-device named "GameSphere Mic" so Steam / Discord / games can select it.
+device named "GabeSphere Mic" so Steam / Discord / games can select it.
 When AEC is enabled (default), WebRTC cancels room gameplay using an HDMI
 *monitor* tap into a null-sink reference — never ``sink_master=<HDMI>``, which
 inserts into the HDMI graph and crackles Sunshine. Guests (slots 1–3) stay
@@ -63,7 +63,7 @@ CLIENT_TTL = 2.5
 # Couch co-op is 4 seats; the cap only exists to bound an adversarial flood.
 _MAX_CLIENTS = 16
 PC_MIC_SLOT = int(os.environ.get("GAMESPHERE_PC_MIC_SLOT", "0"))
-PC_MIC_NAME = os.environ.get("GAMESPHERE_PC_MIC_NAME", "GameSphere Mic")
+PC_MIC_NAME = os.environ.get("GAMESPHERE_PC_MIC_NAME", "GabeSphere Mic")
 PC_MIC_SINK = os.environ.get("GAMESPHERE_PC_MIC_SINK", "gamesphere_mic_sink")
 PC_MIC_SOURCE = os.environ.get("GAMESPHERE_PC_MIC_SOURCE", "gamesphere_mic")
 PC_FRAME_BYTES = FRAME_BYTES * max(1, PC_SINK_RATE // SAMPLE_RATE) if PC_SINK_RATE >= SAMPLE_RATE else FRAME_BYTES
@@ -246,11 +246,11 @@ def _aec_active() -> bool:
 
 
 def ensure_pc_mic_device() -> Dict:
-    """Create GameSphere Mic (+ HDMI-monitor WebRTC AEC by default). Idempotent."""
+    """Create GabeSphere Mic (+ HDMI-monitor WebRTC AEC by default). Idempotent."""
     global _pc_ready, _pc_error
     if os.name == "nt" or not shutil.which("pactl"):
         _pc_ready = False
-        _pc_error = "PipeWire/Pulse pactl not available (Linux host required for GameSphere Mic)"
+        _pc_error = "PipeWire/Pulse pactl not available (Linux host required for GabeSphere Mic)"
         return {"ok": False, "error": _pc_error, "device": PC_MIC_NAME}
 
     try:
@@ -275,7 +275,7 @@ def ensure_pc_mic_device() -> Dict:
                     f"sink_name={PC_MIC_SINK}",
                     f"rate={PC_SINK_RATE}",
                     "channels=1",
-                    "sink_properties=device.description=GameSphereMicSink",
+                    "sink_properties=device.description=GabeSphereMicSink",
                 )
                 if proc.returncode != 0:
                     _pc_error = (proc.stderr or proc.stdout or "null-sink failed").strip()
@@ -303,7 +303,7 @@ def ensure_pc_mic_device() -> Dict:
         except Exception as exc:
             logging.debug("steam voice mic configure: %s", exc)
         _pc_ready = _source_exists(PC_MIC_SOURCE)
-        _pc_error = None if _pc_ready else "GameSphere Mic source missing after setup"
+        _pc_error = None if _pc_ready else "GabeSphere Mic source missing after setup"
         out = {
             "ok": bool(_pc_ready),
             "device": PC_MIC_NAME,
@@ -362,7 +362,7 @@ def _normalize_to_graph(pcm: bytes, rate: int = 0) -> bytes:
     if not pcm:
         return b"\x00" * FRAME_BYTES
     rate = int(rate or 0)
-    # Legacy GameSphere: 20 ms @ 16 kHz (640 bytes) → one 10 ms @ 48 kHz is half;
+    # Legacy GabeSphere: 20 ms @ 16 kHz (640 bytes) → one 10 ms @ 48 kHz is half;
     # upsample the whole 20 ms then take/emit as two graph frames via caller.
     if len(pcm) == LEGACY_FRAME_BYTES or rate == LEGACY_RATE:
         # 20 ms @ 48 kHz = 1920 bytes → return first 10 ms; second half queued by caller.
@@ -452,7 +452,7 @@ def _pc_feeder_loop() -> None:
                 primed = False
                 next_t = time.monotonic()
             except FileNotFoundError:
-                logging.warning("pacat not found — GameSphere Mic feeder disabled")
+                logging.warning("pacat not found — GabeSphere Mic feeder disabled")
                 time.sleep(2.0)
                 continue
             except OSError as exc:

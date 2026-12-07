@@ -1,4 +1,4 @@
-"""Companion-side GameSphere device profiles.
+"""Companion-side GabeSphere device profiles.
 
 uuid → {name, color, avatarUrl, artworkKey, steamId}. Live presence only —
 not a public account server. iCloud owns the same Apple ID across that user's

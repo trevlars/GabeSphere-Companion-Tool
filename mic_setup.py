@@ -1,7 +1,7 @@
 """
-GameSphere Mic to PC — one UX, OS-specific under the hood.
+GabeSphere Mic to PC — one UX, OS-specific under the hood.
 
-Linux/Bazzite: PipeWire virtual source "GameSphere Mic", fed by Companion
+Linux/Bazzite: PipeWire virtual source "GabeSphere Mic", fed by Companion
 voice_bridge (GSVC UDP 48020, local slot 0). No VBAN.
 
 Windows (legacy until voice→CABLE lands): VB-CABLE + VBAN feeder. Prefer the
@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional
 
-STREAM_NAME = os.environ.get("GAMESPHERE_PC_MIC_NAME", "GameSphere Mic")
+STREAM_NAME = os.environ.get("GAMESPHERE_PC_MIC_NAME", "GabeSphere Mic")
 PORT = int(os.environ.get("GAMESPHERE_VOICE_PORT", "48020"))
 DEVICE_NAME = STREAM_NAME
 
@@ -222,7 +222,7 @@ def setup_mic(
 
     if plat == "darwin":
         result.messages.append(
-            "Mic to PC targets Linux/Bazzite (PipeWire “GameSphere Mic” via Companion voice) "
+            "Mic to PC targets Linux/Bazzite (PipeWire “GabeSphere Mic” via Companion voice) "
             "and Windows (legacy VB-CABLE). On a Mac host, use a Linux Sunshine PC."
         )
         result.ok = True if info_only else False
@@ -241,7 +241,7 @@ def setup_mic(
 
         result.recording_device_hint = _windows_recording_hint()
         result.messages.append(
-            "Note: GameSphere iOS now sends co-op voice (UDP 48020) instead of VBAN. "
+            "Note: GabeSphere iOS now sends co-op voice (UDP 48020) instead of VBAN. "
             "Windows CABLE+VBAN feeder is legacy — prefer a Linux/Bazzite host for PC mic."
         )
 
@@ -256,7 +256,7 @@ def setup_mic(
             result.needs_license_accept = True
             result.messages.append(
                 "Windows still uses VB-CABLE (VB-Audio donationware) as a virtual mic. "
-                "Accept the license to continue. Prefer Linux/Bazzite “GameSphere Mic” when possible."
+                "Accept the license to continue. Prefer Linux/Bazzite “GabeSphere Mic” when possible."
             )
             result.ok = False
             return result
@@ -287,7 +287,7 @@ def setup_mic(
             result.error = f"Windows mic setup exited with code {rc}"
         return result
 
-    # Linux / Bazzite / Steam Deck desktop — PipeWire GameSphere Mic (no VBAN)
+    # Linux / Bazzite / Steam Deck desktop — PipeWire GabeSphere Mic (no VBAN)
     sh = os.path.join(scripts, "gamesphere-pc-mic-setup.sh")
     if not os.path.isfile(sh):
         sh = os.path.join(scripts, "gamesphere-vban-setup.sh")
@@ -304,7 +304,7 @@ def setup_mic(
             result.ok = bool(mic.get("ok"))
             result.recording_device_hint = (
                 f'In Steam / Discord: set microphone to “{DEVICE_NAME}”. '
-                "Start a GameSphere stream (or Send mic to PC) so Companion VOICE feeds it."
+                "Start a GabeSphere stream (or Send mic to PC) so Companion VOICE feeds it."
             )
             result.lan_ips = detect_lan_ips() or result.lan_ips
             if not result.ok:

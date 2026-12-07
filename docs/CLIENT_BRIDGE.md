@@ -1,6 +1,6 @@
 # Client bridge protocol (TCP 47998)
 
-GameSphere Companion Tool exposes a **TCP** bridge on port **47998**. In production this is the always-on **`gamesphere-host-bridge`** daemon (systemd user service, Windows Task Scheduler, or macOS LaunchAgent) — not a window you leave open.
+GabeSphere Companion Tool exposes a **TCP** bridge on port **47998**. In production this is the always-on **`gamesphere-host-bridge`** daemon (systemd user service, Windows Task Scheduler, or macOS LaunchAgent) — not a window you leave open.
 
 ```bash
 gamesphere-import --host-bridge          # foreground (what the service runs)
@@ -69,7 +69,7 @@ NETINFO AUTH:your-secret:
 | `INPUTRELAY` | `INPUTRELAY {"merge":true,"buddySlot":2}` or `{"query":true}` | Buddy mode merges guest input into host P1 when `merge=true`. Persisted in runtime JSON — no Sunshine restart. |
 | `COOPKICK` | `COOPKICK {"uuid":"…","reason":"host_kick"}` or `{"slot":2}` | Kick guest; clears pending join requests; event on next `COOPSTATE`. |
 | `SESSIONEND` | `SESSIONEND {"reason":"host_quit"}` | Broadcast session end; clears stream-active + wanna-play pre-auth. |
-| `ENSUREAPP` | `ENSUREAPP {"steamAppId":"570","name"?,"install"?}` | JSON ensure Steam title in `apps.json` without Sunshine restart (`ok`, `state`, `name`, `steamAppId`). `state`: `already_present` / `added` / `added_installing` / `error`. GameSphere “Push to Sphere”. |
+| `ENSUREAPP` | `ENSUREAPP {"steamAppId":"570","name"?,"install"?}` | JSON ensure Steam title in `apps.json` without Sunshine restart (`ok`, `state`, `name`, `steamAppId`). `state`: `already_present` / `added` / `added_installing` / `error`. GabeSphere “Push to Sphere”. |
 | `BUDDYSET` | `BUDDYSET {"slot":2,"buddy":true}` or `{"uuid":"…","role":"buddy"}` | Toggle seat role (`buddy` vs `guest`); starts UDP **48021** buddy relay on demand. |
 | `PROFILE` | `PROFILE {"action":"…"}` | Device profile CRUD (avatar/name for COOPSTATE). |
 
@@ -77,13 +77,13 @@ NETINFO AUTH:your-secret:
 
 `COOPSTATE` adds `inputRelay`, `inputRelayBuddySlot`, `buddyPort`, `buddyRelayRunning`, `sessionEvents[]`, `sessionEndedAt`, `sessionEndReason`.
 
-Guest co-op (strangers): host GameSphere sends `INVITE` while streaming, share-sheets the `joinURL`. The friend's GameSphere opens `gamesphere://join`, pairs against Sunshine, and `JOINPIN`s the Companion Tool so nobody types the PIN. Host Quit sends `INVITEEND` so **ephemeral** guests are unpaired.
+Guest co-op (strangers): host GabeSphere sends `INVITE` while streaming, share-sheets the `joinURL`. The friend's GabeSphere opens `gamesphere://join`, pairs against Sunshine, and `JOINPIN`s the Companion Tool so nobody types the PIN. Host Quit sends `INVITEEND` so **ephemeral** guests are unpaired.
 
 Trusted friends: stay paired after first successful pair (`TRUSTED` / `PLAYREG`). Later joins use `JOINREQ` → host `JOINPENDING`/`JOINACK` → friend `/resume` as P2–P4 (no new PIN).
 
 **Wanna play (session pre-auth):** host Swap overlay sends `WANNAPLAY`. Companion stamps every current TRUSTED UUID for **this Sunshine session only** and returns `gamesphere://play?session=…&host=LAN&lan=LAN&wan=WAN&preauth=1`. Registered devices with an `apnsToken` get an HTTP/2 APNs alert (title/body + `mutable-content` cover URL). Those clients `JOINREQ` with `uuid` + `sessionId` and get **auto-JOINACK** — no Accept sheet. A trusted friend who was not pinged still needs Accept. Stream stop (or `WANNAPLAY {"end":true}`) clears pre-auth. Join-order seats stay locked; only host `SLOTSWAP` remaps. Guest phrase taps (`PLAYREPLY`) are fire-and-forget; P1 StreamFrame polls `COOPSTATE` for `coopChat` / `playReplies` / `playReply`.
 
-If the host has no APNs Auth Key (`.p8`), `PLAYPENDING` poll still works while GameSphere is open; `pushStatus` / `wanna` CLI is one sentence that lock-screen needs the key. Setup: [APNS.md](APNS.md). Never use App Store Connect API keys.
+If the host has no APNs Auth Key (`.p8`), `PLAYPENDING` poll still works while GabeSphere is open; `pushStatus` / `wanna` CLI is one sentence that lock-screen needs the key. Setup: [APNS.md](APNS.md). Never use App Store Connect API keys.
 
 Invite / Wanna play / stream start **auto-maps** Sunshine + Companion ports (UPnP IGD / NAT-PMP / PCP) and fills `wan=` from STUN. Mappings drop when the session is idle. Never maps Sunshine **47990**. If the router has no UPnP, `wanReady` is false and `wanStatus` is one sentence. Clients try LAN `serverinfo` first, then WAN — no hairpin. See [WAN.md](WAN.md). Set `sunshine_username` / `sunshine_password` in `host_tuning.json` to the Sunshine web login (never logged or printed).
 
@@ -142,14 +142,14 @@ Downlink replies are always **ver 1 PCM** (mix-minus, or silence when solo) so c
 
 ## Reference client
 
-[GameSphere](https://github.com/trevlars/GameSphere) implements:
+[GabeSphere](https://www.gabesphere.com) implements:
 
 - `GSHostCompanionBridge` — TCP client (`GameSphere/Features/Stream/`)
 - `GSHostStoreCatalog` — caches `APPSTORES` per host UUID
 - `GSHostPlaytimeCatalog` — caches `PLAYTIMES` (local Steam + Non-Steam hours) per host UUID
 - Stream session — probes `CAPS`, sends `SESSIONDATA` every 15 s, `RESTORE` on exit
 
-Moonlight, StreamLight, or your fork can reuse the same verbs without importing GameSphere code.
+Moonlight, StreamLight, or your fork can reuse the same verbs without importing GabeSphere code.
 
 ---
 

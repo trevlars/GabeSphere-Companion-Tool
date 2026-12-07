@@ -1,6 +1,6 @@
 """Host-initiated 'Wanna play' — session-scoped pre-auth for trusted clients.
 
-P1 pings already-paired / TRUSTED GameSphere devices. Those UUIDs are
+P1 pings already-paired / TRUSTED GabeSphere devices. Those UUIDs are
 auto-JOINACK'd for this Sunshine session only. A friend who was not pinged
 still needs a normal Accept.
 
@@ -109,17 +109,17 @@ def _push_status() -> Dict[str, Any]:
             "pushReady": False,
             "pushStatus": (
                 "Lock-screen Wanna play needs an APNs Auth Key (.p8) on this PC — "
-                "friends still get the ping if GameSphere is open."
+                "friends still get the ping if GabeSphere is open."
             ),
         }
 
 
 def register_device(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Friend GameSphere registers so WANNAPLAY can ping this TRUSTED uuid."""
+    """Friend GabeSphere registers so WANNAPLAY can ping this TRUSTED uuid."""
     uuid = str(payload.get("uuid") or payload.get("guestUuid") or "").strip()
     if not uuid:
         return {"ok": False, "error": "missing_uuid"}
-    name = str(payload.get("name") or payload.get("clientName") or "GameSphere").strip()
+    name = str(payload.get("name") or payload.get("clientName") or "GabeSphere").strip()
     ntfy = str(payload.get("ntfyTopic") or payload.get("pushTopic") or "").strip()
     try:
         from host_tuning import apns

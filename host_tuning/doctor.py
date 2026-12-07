@@ -1,4 +1,4 @@
-"""Idempotent --setup / --doctor for GameSphere Companion Tool."""
+"""Idempotent --setup / --doctor for GabeSphere Companion Tool."""
 
 from __future__ import annotations
 
@@ -90,9 +90,9 @@ def _bridge_listening() -> bool:
 
 
 def _mic_check() -> Dict[str, Any]:
-    """GameSphere Mic is session-scoped — idle hosts pass when the bridge is up."""
+    """GabeSphere Mic is session-scoped — idle hosts pass when the bridge is up."""
     if sys.platform == "win32":
-        return {"ok": True, "detail": "Windows VB-CABLE path (no PipeWire GameSphere Mic)"}
+        return {"ok": True, "detail": "Windows VB-CABLE path (no PipeWire GabeSphere Mic)"}
     try:
         from host_tuning import couch_coop
         from host_tuning import voice_bridge
@@ -107,20 +107,20 @@ def _mic_check() -> Dict[str, Any]:
             if pc_ready:
                 return {
                     "ok": True,
-                    "detail": "GameSphere Mic ready (idle — not system default)",
+                    "detail": "GabeSphere Mic ready (idle — not system default)",
                 }
             return {
                 "ok": True,
-                "detail": "GameSphere Mic idle — virtual device appears when a voice session starts (not system default)",
+                "detail": "GabeSphere Mic idle — virtual device appears when a voice session starts (not system default)",
                 "info": True,
             }
 
         if voice_running and pc_ready:
-            return {"ok": True, "detail": "GameSphere Mic / voice bridge active"}
+            return {"ok": True, "detail": "GabeSphere Mic / voice bridge active"}
         if not voice_running:
             return {"ok": False, "detail": "Voice bridge UDP not running"}
-        err = st.get("pcMicError") or "PipeWire GameSphere Mic source missing"
-        return {"ok": False, "detail": f"GameSphere Mic not ready during session: {err}"}
+        err = st.get("pcMicError") or "PipeWire GabeSphere Mic source missing"
+        return {"ok": False, "detail": f"GabeSphere Mic not ready during session: {err}"}
     except Exception as exc:
         return {"ok": False, "detail": f"mic check failed: {exc}"}
 
@@ -132,7 +132,7 @@ def mic_status_report() -> Dict[str, Any]:
         "ok": bool(check.get("ok")),
         "detail": check.get("detail") or "",
         "info": bool(check.get("info")),
-        "device": "GameSphere Mic",
+        "device": "GabeSphere Mic",
     }
     if sys.platform == "win32":
         out["platform"] = "windows"
@@ -249,7 +249,7 @@ def diagnose(*, log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
         "tailscaleHost": wan.get("tailscaleHost") or "",
         "hostSteamId": ident.get("hostSteamId") or "",
         "windowsGaps": (
-            "Windows: no systemd, no PipeWire GameSphere Mic (VB-CABLE path), Task Scheduler daemon — protocol parity only."
+            "Windows: no systemd, no PipeWire GabeSphere Mic (VB-CABLE path), Task Scheduler daemon — protocol parity only."
             if sys.platform == "win32"
             else ""
         ),
@@ -295,7 +295,7 @@ def run_setup(*, log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Idempotent first-run / repair — mirrors install-linux.sh essentials."""
     steps: List[str] = []
     if log:
-        log("==> GameSphere Companion --setup")
+        log("==> GabeSphere Companion --setup")
 
     from host_tuning import zerotier
 

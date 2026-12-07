@@ -118,11 +118,11 @@ def _pick_pairing_id(name: str, address: str = "") -> str:
     return rows[-1]["id"]
 
 
-def submit_pin(pin: str, name: str = "GameSphere Guest", address: str = "") -> Tuple[bool, str]:
+def submit_pin(pin: str, name: str = "GabeSphere Guest", address: str = "") -> Tuple[bool, str]:
     pin = (pin or "").strip()
     if len(pin) != 4 or not pin.isdigit():
         return False, "pin_invalid"
-    body = {"pin": pin, "name": name or "GameSphere Guest"}
+    body = {"pin": pin, "name": name or "GabeSphere Guest"}
     pairing_id = _pick_pairing_id(name or "", address or "")
     if pairing_id:
         body["pairing_id"] = pairing_id

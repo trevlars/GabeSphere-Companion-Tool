@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hide Steam Input 28de:11ff clones from SDL/evdev readers. Sunshine virtual pads stay visible.
-# Shipped by GameSphere Companion (install-linux.sh). Safe to run repeatedly.
+# Shipped by GabeSphere Companion (install-linux.sh). Safe to run repeatedly.
 #
 # Proton / native Steam games only see the clones, so by default this hides them only
 # while an emulator is running or on the Steam Link profile (host_tuning.couch_coop).

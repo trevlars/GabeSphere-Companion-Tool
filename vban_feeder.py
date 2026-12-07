@@ -1,7 +1,7 @@
 """
-GameSphere VBAN → Windows playback feeder.
+GabeSphere VBAN → Windows playback feeder.
 
-Listens for GameSphere's VBAN PCM (stream name GameSphere, UDP 6980) and plays
+Listens for GabeSphere's VBAN PCM (stream name GameSphere, UDP 6980) and plays
 it into VB-CABLE's render device ("CABLE Input"). Discord/OBS pick "CABLE Output".
 
 No VoiceMeeter. No extra Python audio packages — WASAPI via ctypes.
@@ -25,7 +25,7 @@ PORT = int(os.environ.get("GAMESPHERE_VBAN_PORT", "6980"))
 PLAYBACK_MATCH = os.environ.get("GAMESPHERE_VBAN_PLAYBACK_DEVICE", "CABLE Input")
 MUTEX_NAME = "Local\\GameSphereVBANFeeder"
 RUN_VALUE_NAME = "GameSphereVBANFeeder"
-TASK_HINT = "GameSphere VBAN Feeder"
+TASK_HINT = "GabeSphere VBAN Feeder"
 
 VBAN_HEADER_SIZE = 28
 VBAN_MAGIC = b"VBAN"
@@ -134,7 +134,7 @@ def build_vban_packet(
     stream_name: str = STREAM_NAME,
     frame_number: int = 0,
 ) -> bytes:
-    """Build a GameSphere-compatible VBAN INT16 packet (for tests / loopback)."""
+    """Build a GabeSphere-compatible VBAN INT16 packet (for tests / loopback)."""
     try:
         sr_index = VBAN_SAMPLE_RATES.index(sample_rate)
     except ValueError:
@@ -267,7 +267,7 @@ def stop_feeder(log: Optional[LogFn] = None) -> int:
     pids = list_feeder_pids()
     if not pids:
         if log:
-            log("No GameSphere VBAN feeder process found.")
+            log("No GabeSphere VBAN feeder process found.")
         return 0
     try:
         import psutil
@@ -835,7 +835,7 @@ def run_feeder(
         return 1
 
     logger(
-        f"GameSphere VBAN feeder listening on UDP {port}, stream '{stream_name}', "
+        f"GabeSphere VBAN feeder listening on UDP {port}, stream '{stream_name}', "
         f"playback '{playback_match}'."
     )
     logger(f"Log: {_log_path()}")
@@ -878,7 +878,7 @@ def run_feeder(
     opened_rate = 0
     try:
         player = _WasapiPlayer()
-        logger("Waiting for VBAN packets (start Mic in GameSphere)…")
+        logger("Waiting for VBAN packets (start Mic in GabeSphere)…")
         while not stop.is_set():
             with format_lock:
                 rate = current_rate["hz"]
@@ -936,7 +936,7 @@ def _acquire_mutex() -> bool:
 
 
 def self_check() -> None:
-    """Sanity-check VBAN parse against GameSphere's packet layout."""
+    """Sanity-check VBAN parse against GabeSphere's packet layout."""
     tone = struct.pack("<" + "h" * 8, 0, 1000, 2000, 3000, 0, -1000, -2000, -3000)
     pkt = build_vban_packet(tone, sample_rate=44100, channels=1, stream_name="GameSphere", frame_number=7)
     parsed = parse_vban_packet(pkt)
@@ -954,7 +954,7 @@ def self_check() -> None:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Receive GameSphere VBAN and play it into VB-CABLE (CABLE Input)."
+        description="Receive GabeSphere VBAN and play it into VB-CABLE (CABLE Input)."
     )
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--stream-name", default=STREAM_NAME)

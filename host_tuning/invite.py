@@ -1,4 +1,4 @@
-"""Temporary GameSphere guest invites: mint token, inject PIN, unpair on host quit."""
+"""Temporary GabeSphere guest invites: mint token, inject PIN, unpair on host quit."""
 
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def _wanna_play_pin_context(token: str) -> Optional[Dict[str, Any]]:
 def submit_pin(payload: Dict[str, Any]) -> Dict[str, Any]:
     token = str(payload.get("token") or "").strip()
     pin = str(payload.get("pin") or "").strip()
-    name = str(payload.get("name") or "GameSphere Guest")
+    name = str(payload.get("name") or "GabeSphere Guest")
     invite = _find(token)
     wanna_play = False
     if not invite:

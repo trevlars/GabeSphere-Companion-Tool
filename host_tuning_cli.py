@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI for GameSphere host tuning (StreamTweak-inspired features)."""
+"""CLI for GabeSphere host tuning (StreamTweak-inspired features)."""
 
 from __future__ import annotations
 
@@ -215,7 +215,7 @@ def cmd_config_init(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="GameSphere host tuning")
+    parser = argparse.ArgumentParser(description="GabeSphere host tuning")
     parser.add_argument("--version", action="version", version=f"host-tuning {__version__}")
     sub = parser.add_subparsers(dest="command")
 

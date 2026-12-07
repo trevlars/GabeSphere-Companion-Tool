@@ -1,4 +1,4 @@
-GameSphere Companion Tool — Windows commands
+GabeSphere Companion Tool — Windows commands
 =========================================
 
 Run from the repo folder in PowerShell or Command Prompt:

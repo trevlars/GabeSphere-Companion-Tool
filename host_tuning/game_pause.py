@@ -1,6 +1,6 @@
 """Pause the host game when a Moonlight/Sunshine stream drops without host_quit.
 
-GameSphere normally pulses Start/Menu over the stream (PLAY_FLAG). When the phone
+GabeSphere normally pulses Start/Menu over the stream (PLAY_FLAG). When the phone
 disconnects abruptly, that path is gone — inject Start/Menu locally instead.
 """
 

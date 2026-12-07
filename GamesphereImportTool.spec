@@ -1,4 +1,4 @@
-# PyInstaller spec for GameSphere Companion Tool (Windows .exe)
+# PyInstaller spec for GabeSphere Companion Tool (Windows .exe)
 # Build on Windows: pyinstaller GamesphereImportTool.spec
 # Or: uv run pyinstaller GamesphereImportTool.spec
 
@@ -55,7 +55,7 @@ hidden_imports = [
     'glob2',
 ]
 
-# Bundle GameSphere theme and logo (used by GUI)
+# Bundle GabeSphere theme and logo (used by GUI)
 # In .spec files __file__ is not set. PyInstaller injects SPEC (path to this .spec file).
 import os
 try:

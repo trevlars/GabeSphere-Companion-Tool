@@ -1,6 +1,6 @@
-# WAN remote play (GameSphere + Companion Tool)
+# WAN remote play (GabeSphere + Companion Tool)
 
-LAN couch co-op already works. Remote join is **automagic**: Companion maps Sunshine + Companion ports when someone invites, starts Wanna play, or a stream starts — then unmaps when the session is idle. GameSphere tries **LAN `serverinfo` first**, then `wan=`. There is no “pick WAN” toggle.
+LAN couch co-op already works. Remote join is **automagic**: Companion maps Sunshine + Companion ports when someone invites, starts Wanna play, or a stream starts — then unmaps when the session is idle. GabeSphere tries **LAN `serverinfo` first**, then `wan=`. There is no “pick WAN” toggle.
 
 ```bash
 uv run python3 host_tuning_cli.py wan          # one-line status
@@ -47,7 +47,7 @@ Set `sunshine_username` / `sunshine_password` in Companion `host_tuning.json` to
 
 ## Invite
 
-Host GameSphere → Invite while streaming. The URL looks like:
+Host GabeSphere → Invite while streaming. The URL looks like:
 
 ```
 gamesphere://join?token=…&host=192.168.1.50&lan=192.168.1.50&wan=203.0.113.9&httpsPort=47984
@@ -61,7 +61,7 @@ gamesphere://join?token=…&host=192.168.1.50&lan=192.168.1.50&wan=203.0.113.9&h
 
 ## Four players
 
-The same ports support four GameSphere clients (Sunshine x360 pads 0–3). Strangers and un-pinged trusted friends still wait for host Accept, then `/resume`. Friends pinged by host `WANNAPLAY` are session-preauthed and skip Accept for that stream only.
+The same ports support four GabeSphere clients (Sunshine x360 pads 0–3). Strangers and un-pinged trusted friends still wait for host Accept, then `/resume`. Friends pinged by host `WANNAPLAY` are session-preauthed and skip Accept for that stream only.
 
 Linux: Companion **ships and enables** udev + `gamesphere-hide-steam-clones.sh` so Steam Input `28de:11ff` clones do not appear as extra SDL pads. Join-order seats stay locked; only host `SLOTSWAP` remaps.
 
@@ -69,13 +69,13 @@ CLI: `uv run python3 host_tuning_cli.py wanna start --app-name "Celeste"` (or `w
 
 ## Voice isolation
 
-UDP **48020** mixes GameSphere client mics only. It does **not** tap HDMI / Sunshine audio and does **not** attach WebRTC AEC to HDMI (that crackles the stream). Optional Discord/OBS **Mic to PC** is VBAN on UDP 6980 — [MIC-TO-PC.md](MIC-TO-PC.md).
+UDP **48020** mixes GabeSphere client mics only. It does **not** tap HDMI / Sunshine audio and does **not** attach WebRTC AEC to HDMI (that crackles the stream). Optional Discord/OBS **Mic to PC** is VBAN on UDP 6980 — [MIC-TO-PC.md](MIC-TO-PC.md).
 
 ## How to test
 
 **Same Wi-Fi (hairpin check):** invite a second device on the house LAN. It must use `lan=` / `host=` (private). If it tried only the public IP, many consumer routers fail hairpin NAT.
 
-**Off-LAN (cellular):** disable Wi-Fi on the guest phone, open the same invite / Wanna play URL. Pairing + JOINPIN + stream should work when `wanReady` is true (UPnP mapped **or** `wan_manual_forward` with router forwards in place). GameSphere tries the public `wan=` address first, matching stock Moonlight — ZeroTier is optional.
+**Off-LAN (cellular):** disable Wi-Fi on the guest phone, open the same invite / Wanna play URL. Pairing + JOINPIN + stream should work when `wanReady` is true (UPnP mapped **or** `wan_manual_forward` with router forwards in place). GabeSphere tries the public `wan=` address first, matching stock Moonlight — ZeroTier is optional.
 
 **gamesphere-host-bridge** is a user service (not a window you leave open). Linger is enabled by the Linux installer so it starts after reboot / Game Mode:
 

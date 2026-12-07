@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install GameSphere Companion Tool on Linux (Bazzite, Steam Deck, generic).
+# Install GabeSphere Companion Tool on Linux (Bazzite, Steam Deck, generic).
 set -euo pipefail
 
 # curl | bash: re-read the rest of the script from stdin into a file first. A script
@@ -18,7 +18,7 @@ BIN_LINK="${GAMESPHERE_IMPORT_BIN:-$HOME/.local/bin/gamesphere-import}"
 # Pin to a release tag when auto-updating (e.g. GAMESPHERE_IMPORT_REF=v1.0.2).
 REF="${GAMESPHERE_IMPORT_REF:-}"
 
-echo "==> GameSphere Companion Tool — Linux setup"
+echo "==> GabeSphere Companion Tool — Linux setup"
 echo "    Install dir: $INSTALL_DIR"
 if [[ -n "$REF" ]]; then
   echo "    Ref: $REF"
@@ -48,9 +48,9 @@ if [[ -d "$INSTALL_DIR/.git" ]]; then
 else
   echo "==> Cloning repository..."
   if [[ -n "$REF" ]]; then
-    git clone --branch "$REF" https://github.com/trevlars/GameSphere-Companion-Tool.git "$INSTALL_DIR"
+    git clone --branch "$REF" https://github.com/trevlars/GabeSphere-Companion-Tool.git "$INSTALL_DIR"
   else
-    git clone https://github.com/trevlars/GameSphere-Companion-Tool.git "$INSTALL_DIR"
+    git clone https://github.com/trevlars/GabeSphere-Companion-Tool.git "$INSTALL_DIR"
   fi
 fi
 
@@ -70,8 +70,8 @@ _gs_load_autoupdate_lib() {
   fi
   local tmp
   tmp="$(mktemp)"
-  if curl -fsSL "https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/${REF:-main}/scripts/linux-autoupdate-lib.sh" -o "$tmp" \
-    || curl -fsSL "https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/main/scripts/linux-autoupdate-lib.sh" -o "$tmp"; then
+  if curl -fsSL "https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/${REF:-main}/scripts/linux-autoupdate-lib.sh" -o "$tmp" \
+    || curl -fsSL "https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/main/scripts/linux-autoupdate-lib.sh" -o "$tmp"; then
     # shellcheck disable=SC1090
     source "$tmp"
     return 0
@@ -112,7 +112,7 @@ echo "==> Installed $CTRL_PREP_LINK (Sunshine gamepad mode + emulator controller
 
 STREAM_MIC_LINK="${GAMESPHERE_STREAM_MIC_BIN:-$HOME/.local/bin/gamesphere-stream-mic.sh}"
 install -m 755 "$INSTALL_DIR/scripts/gamesphere-stream-mic.sh" "$STREAM_MIC_LINK"
-echo "==> Installed $STREAM_MIC_LINK (GameSphere stream → Steam mic = GameSphere Mic)"
+echo "==> Installed $STREAM_MIC_LINK (GabeSphere stream → Steam mic = GabeSphere Mic)"
 
 PULSE_START_LINK="${GAMESPHERE_PULSE_START_BIN:-$HOME/.local/bin/gamesphere-pulse-start.py}"
 install -m 755 "$INSTALL_DIR/scripts/gamesphere-pulse-start.py" "$PULSE_START_LINK"
@@ -122,7 +122,7 @@ PCMIC_LINK="${GAMESPHERE_PC_MIC_SETUP_BIN:-$HOME/.local/bin/gamesphere-pc-mic-se
 install -m 755 "$INSTALL_DIR/scripts/gamesphere-pc-mic-setup.sh" "$PCMIC_LINK"
 VBAN_LINK="${GAMESPHERE_VBAN_SETUP_BIN:-$HOME/.local/bin/gamesphere-vban-setup.sh}"
 install -m 755 "$INSTALL_DIR/scripts/gamesphere-vban-setup.sh" "$VBAN_LINK"
-echo "==> Installed $PCMIC_LINK (GameSphere Mic PipeWire source; no VBAN)"
+echo "==> Installed $PCMIC_LINK (GabeSphere Mic PipeWire source; no VBAN)"
 
 # HTPC Sunshine HDMI→stream tap (5.1 by default). Safe no-op on non-Bazzite hosts
 # if the user never runs it; overwrites the local helper when present.

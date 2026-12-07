@@ -1,4 +1,4 @@
-"""Always-on GameSphere Companion host daemon.
+"""Always-on GabeSphere Companion host daemon.
 
 Import GUI is optional. This process stays up for JOINPIN / TRUSTED / JOINREQ,
 couch-coop slots, WAN UPnP, voice UDP 48020, and WANNAPLAY.
@@ -180,8 +180,8 @@ def _linux_unit_working_dir() -> str:
 def linux_unit_body() -> str:
     return (
         "[Unit]\n"
-        "Description=GameSphere Companion host daemon (TCP 47998)\n"
-        "Documentation=https://github.com/trevlars/GameSphere-Companion-Tool/blob/main/docs/HOST_INTEGRATION.md\n"
+        "Description=GabeSphere Companion host daemon (TCP 47998)\n"
+        "Documentation=https://github.com/trevlars/GabeSphere-Companion-Tool/blob/main/docs/HOST_INTEGRATION.md\n"
         "After=network-online.target\n"
         "Wants=network-online.target\n"
         "# Ordering only — never BindsTo/PartOf Sunshine. Restarting this unit must\n"
@@ -242,7 +242,7 @@ def windows_task_xml(command: str, arguments: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>GameSphere Companion host daemon (TCP 47998). Does not restart Sunshine.</Description>
+    <Description>GabeSphere Companion host daemon (TCP 47998). Does not restart Sunshine.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -912,7 +912,7 @@ def run_bridge_forever(port: int = 0) -> int:
         tray.start()
 
     logging.info(
-        "GameSphere Companion host daemon on TCP %s (JOINPIN/coop/WAN/voice) — not Sunshine",
+        "GabeSphere Companion host daemon on TCP %s (JOINPIN/coop/WAN/voice) — not Sunshine",
         listen,
     )
     while not stop.is_set():
@@ -1052,7 +1052,7 @@ def _windows_tray(stop: threading.Event) -> None:
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
     nid.uCallbackMessage = WM_TRAY
     nid.hIcon = user32.LoadIconW(None, ctypes.c_wchar_p(IDI_APPLICATION))
-    nid.szTip = "GameSphere Companion — host daemon"
+    nid.szTip = "GabeSphere Companion — host daemon"
     shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
 
     class MSG(ctypes.Structure):

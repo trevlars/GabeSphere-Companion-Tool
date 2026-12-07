@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game Mode mic tester: level meter + hear-yourself via record→playback.
 
-Live mic→speaker echo howls (GameSphere Mic / Moonlight / room AVR). Instead:
+Live mic→speaker echo howls (GabeSphere Mic / Moonlight / room AVR). Instead:
 listen with a meter, record a few seconds, then play that clip back so you can
 judge your voice without a feedback loop.
 

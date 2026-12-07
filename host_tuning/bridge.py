@@ -1,5 +1,5 @@
 """
-TCP bridge for GameSphere clients (StreamTweak-compatible subset on port 47998).
+TCP bridge for GabeSphere clients (StreamTweak-compatible subset on port 47998).
 
 Supported verbs: CAPS, NETINFO, SETSPEED, RESTORE, STATUS, STATS, TAILSCALE,
 LASTSESSION, SESSIONDATA, APPSTORES, PLAYTIMES, GAMESTATE, LAUNCHRESULT, LOCKSTATE,
@@ -469,7 +469,7 @@ class GameSphereBridge:
         self._server.playtimes_provider = lambda: steam_playtime.playtimes_json(apps_path, steam_vdf)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
-        logging.info("GameSphere host bridge listening on TCP %s", port)
+        logging.info("GabeSphere host bridge listening on TCP %s", port)
 
         def _background_init() -> None:
             self.monitor.start()
@@ -568,7 +568,7 @@ def _push_fields() -> Dict[str, Any]:
             "pushReady": False,
             "pushStatus": (
                 "Lock-screen Wanna play needs an APNs Auth Key (.p8) on this PC — "
-                "friends still get the ping if GameSphere is open."
+                "friends still get the ping if GabeSphere is open."
             ),
         }
 

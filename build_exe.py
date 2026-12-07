@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build a standalone Windows .exe for GameSphere Companion Tool.
+Build a standalone Windows .exe for GabeSphere Companion Tool.
 Run on Windows: uv run build_exe.py   or   python build_exe.py
 Requires: uv sync --extra build   or   pip install pyinstaller
 """

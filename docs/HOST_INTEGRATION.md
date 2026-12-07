@@ -1,8 +1,8 @@
-# Integrating GameSphere Companion Tool into any Moonlight host
+# Integrating GabeSphere Companion Tool into any Moonlight host
 
-This document is for **maintainers of game-streaming hosts and clients** — [Sunshine](https://github.com/LizardByte/Sunshine), [Apollo](https://github.com/ClassicOldSong/Apollo), Vibeshine, Vibepollo, [GameSphere](https://github.com/trevlars/GameSphere), Decky plugins, distro images, or your own fork.
+This document is for **maintainers of game-streaming hosts and clients** — [Sunshine](https://github.com/LizardByte/Sunshine), [Apollo](https://github.com/ClassicOldSong/Apollo), Vibeshine, Vibepollo, [GabeSphere](https://www.gabesphere.com), Decky plugins, distro images, or your own fork.
 
-GameSphere Companion Tool is a **library importer plus an always-on host daemon**. The GUI/CLI import is optional after first setup. `gamesphere-host-bridge` must stay up for JOINPIN, couch coop, WAN maps, and in-stream voice.
+GabeSphere Companion Tool is a **library importer plus an always-on host daemon**. The GUI/CLI import is optional after first setup. `gamesphere-host-bridge` must stay up for JOINPIN, couch coop, WAN maps, and in-stream voice.
 
 **Related docs**
 
@@ -160,14 +160,14 @@ about every 15 minutes (and a few minutes after boot). `--no-restart` means Suns
 **Linux (SteamOS, Bazzite, immutable distros, generic desktop):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/main/scripts/install-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/main/scripts/install-linux.sh | bash
 ```
 
 Ship that one-liner in post-install, first-boot, or add a distro package that installs `/usr/bin/gamesphere-import`.
 
 **Windows installer:**
 
-Bundle `GamesphereImportTool.exe` from [GitHub Releases](https://github.com/trevlars/GameSphere-Companion-Tool/releases). GUI host selector sets `HOST=sunshine|apollo`.
+Bundle `GamesphereImportTool.exe` from [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases). GUI host selector sets `HOST=sunshine|apollo`.
 
 ---
 
@@ -270,7 +270,7 @@ gamesphere-import --host-bridge
 | `GAMESTATE` | client → host | Launch / running heuristic |
 | `LOCKSTATE` | client → host | Screen lock detection |
 | `HOSTINFO` / `COOPSTATE` / `SLOTSWAP` | either | Host identity, P1–P4 seats, host-only remap, `wanReady` |
-| `WANSETUP` / `VOICE` | either | Auto WAN map status (never 47990); UDP 48020 voice mixer + GameSphere Mic (HDMI-monitor AEC) |
+| `WANSETUP` / `VOICE` | either | Auto WAN map status (never 47990); UDP 48020 voice mixer + GabeSphere Mic (HDMI-monitor AEC) |
 | `WANNAPLAY` / `PLAYREG` / `PLAYPENDING` / `PLAYCLAIM` / `PLAYREPLY` | either | Host-initiated wanna-play + session pre-auth + APNs; guest phrase echo on `COOPSTATE` |
 
 **Client implementers:** connect to `<host-ip>:47998`, one verb per line, JSON payload after a blank line when required. Match StreamTweak wire format where possible so one client implementation serves multiple hosts. Full spec: [CLIENT_BRIDGE.md](CLIENT_BRIDGE.md).
@@ -320,16 +320,16 @@ Lock-screen Wanna play: APNs Auth Key `.p8` + Key ID — [APNS.md](APNS.md). Nev
 - Session log parsing includes Vibeshine/Vibepollo session UUID lines when present.
 - If your fork uses a different log path, set `sunshine_log_path` in `host_tuning.json`.
 
-### GameSphere client
+### GabeSphere client
 
-- Library sync is host-side ([Companion Tool](https://github.com/trevlars/GameSphere-Companion-Tool)). GameSphere implements the bridge client in `GSHostCompanionBridge` / `GSHostStoreCatalog`:
+- Library sync is host-side ([Companion Tool](https://github.com/trevlars/GabeSphere-Companion-Tool)). GabeSphere implements the bridge client in `GSHostCompanionBridge` / `GSHostStoreCatalog`:
   - **`APPSTORES`** — store labels for IGDB platform hints (Steam, Epic, GOG, …)
   - **`PLAYTIMES`** — local Steam / Non-Steam hours + last played (no Web API key)
   - **`SESSIONDATA`** — telemetry every 15 s during a stream → host session grades
-  - **`ENSUREAPP`** — GameSphere “Push to Sphere”: ensure one Steam `steamAppId` exists in `apps.json` without restarting Sunshine (`--no-restart`). Optionally kicks `steam://install/<id>` when the title is not installed yet.
+  - **`ENSUREAPP`** — GabeSphere “Push to Sphere”: ensure one Steam `steamAppId` exists in `apps.json` without restarting Sunshine (`--no-restart`). Optionally kicks `steam://install/<id>` when the title is not installed yet.
   - **`RESTORE`** — link-speed restore on stream exit (when bridge is active)
 - Wire protocol: [CLIENT_BRIDGE.md](CLIENT_BRIDGE.md)
-- Pairing / PIN unlock: host exposes `LOCKSTATE`; client sends unlock PIN over the stream (StreamTweak pattern — future GameSphere UI).
+- Pairing / PIN unlock: host exposes `LOCKSTATE`; client sends unlock PIN over the stream (StreamTweak pattern — future GabeSphere UI).
 
 ### Custom forks
 
@@ -344,12 +344,12 @@ Lock-screen Wanna play: APNs Auth Key `.p8` + Key ID — [APNS.md](APNS.md). Nev
 > **Sync game library**  
 > Adds your installed Steam titles (and Non-Steam shortcuts) to this app list with cover art. Safe to run again after installing or removing games. Desktop, Big Picture, and your custom entries are kept.
 
-Link: `https://github.com/trevlars/GameSphere-Companion-Tool#quick-start`
+Link: `https://github.com/trevlars/GabeSphere-Companion-Tool#quick-start`
 
 Optional second button:
 
 > **Advanced: host tuning**  
-> Optional link-speed matching, session stats, and background app management. Requires GameSphere Companion Tool 1.2+ and a compatible Moonlight client.
+> Optional link-speed matching, session stats, and background app management. Requires GabeSphere Companion Tool 1.2+ and a compatible Moonlight client.
 
 ---
 
@@ -363,7 +363,7 @@ We want this tool **in every streaming stack**. Useful PRs:
 - Packaged install for your distro (Bazzite, ChimeraOS, …)
 - Link from your host README to this doc
 
-**Tool bugs:** [GameSphere-Companion-Tool issues](https://github.com/trevlars/GameSphere-Companion-Tool/issues)  
+**Tool bugs:** [GabeSphere-Companion-Tool issues](https://github.com/trevlars/GabeSphere-Companion-Tool/issues)  
 **Sunshine:** [LizardByte/Sunshine](https://github.com/LizardByte/Sunshine)  
 **Apollo:** [ClassicOldSong/Apollo](https://github.com/ClassicOldSong/Apollo)  
-**GameSphere client:** [trevlars/GameSphere](https://github.com/trevlars/GameSphere)
+**GabeSphere client:** [gabesphere.com](https://www.gabesphere.com)

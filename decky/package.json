@@ -1,7 +1,7 @@
 {
   "name": "gamesphere-companion",
   "version": "1.4.0",
-  "description": "Decky plugin for GameSphere Companion Tool",
+  "description": "Decky plugin for GabeSphere Companion Tool",
   "type": "module",
   "scripts": {
     "build": "rollup -c",

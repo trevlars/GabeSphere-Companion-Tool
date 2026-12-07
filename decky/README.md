@@ -1,9 +1,9 @@
-# GameSphere Companion Tool — Decky plugin
+# GabeSphere Companion Tool — Decky plugin
 
 Sync your Steam library into Sunshine **from Steam Deck Game Mode** — no keyboard required.
 
 <p align="center">
-  <img src="../assets/readme-screenshot.png" alt="GameSphere Companion Tool" width="480">
+  <img src="../assets/readme-screenshot.png" alt="GabeSphere Companion Tool" width="480">
 </p>
 
 ## Before you start
@@ -13,13 +13,13 @@ You need the Companion Tool installed on the host **once**. Pick either:
 **Flatpak (easiest):**
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
 ```
 
 **Or shell install** (same as older docs — also enables the daily auto-update timer):
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
 ```
 
 Sunshine should be running: `systemctl --user status sunshine`
@@ -52,7 +52,7 @@ cd decky && npm install && npm run build
 
 ## Using the plugin
 
-Open **Quick Access → GameSphere Companion Tool**.
+Open **Quick Access → GabeSphere Companion Tool**.
 
 | Section | What it does |
 |---------|----------------|

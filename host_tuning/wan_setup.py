@@ -545,7 +545,7 @@ def status(*, fast: bool = False) -> Dict[str, Any]:
             "zerotierStatus": zt_status,
             "hairpin": (
                 "LAN clients use lan= (private IP). Join URLs carry host= + lan= + wan= "
-                "so GameSphere tries LAN serverinfo first, then WAN — never hairpin."
+                "so GabeSphere tries LAN serverinfo first, then WAN — never hairpin."
             ),
             "sunshine": sunshine,
             "sunshineConf": sunshine_wan.snippet(),

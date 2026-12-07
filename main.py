@@ -1390,7 +1390,7 @@ def _shortcut_rungameid(short_appid: int) -> str:
     return str((int(short_appid) << 32) | 0x02000000)
 
 
-# GameSphere shelf console tags inferred from Non-Steam shortcut exe / ROM paths.
+# GabeSphere shelf console tags inferred from Non-Steam shortcut exe / ROM paths.
 # Client GSGameCategoryAssigner reads "(Switch)" etc. from the Sunshine app name.
 _ROM_FOLDER_PLATFORM = {
     "switch": "Switch",
@@ -1443,7 +1443,7 @@ _ROM_EXT_PLATFORM = {
 
 
 def _platform_from_shortcut_exe(exe: str) -> Optional[str]:
-    """Infer GameSphere console from a Non-Steam shortcut exe / launcher line."""
+    """Infer GabeSphere console from a Non-Steam shortcut exe / launcher line."""
     if not exe:
         return None
     blob = exe.lower().replace("\\", "/")
@@ -1517,7 +1517,7 @@ def _platform_from_shortcut_exe(exe: str) -> Optional[str]:
 
 
 def _ensure_platform_tag(name: str, platform: str) -> str:
-    """Append '(Switch)' etc. when missing so GameSphere can categorize without exe access."""
+    """Append '(Switch)' etc. when missing so GabeSphere can categorize without exe access."""
     if not name or not platform:
         return name
     # Already tagged — leave user/Steam naming alone.
@@ -1556,7 +1556,7 @@ def _retag_nonsteam_app_names(apps: List[Dict], shortcuts: Dict[str, Dict[str, s
         if new and new != old:
             app["name"] = new
             tagged += 1
-            logging.info("Tagged Non-Steam app for GameSphere: %s", new)
+            logging.info("Tagged Non-Steam app for GabeSphere: %s", new)
     return tagged
 
 
@@ -2568,7 +2568,7 @@ def remove_all_apps_from_config(
 def main() -> None:
     """Main application function."""
     parser = argparse.ArgumentParser(description='Sunshine Steam Game Automation')
-    parser.add_argument('--version', action='version', version=f'GameSphere Companion Tool {__version__}')
+    parser.add_argument('--version', action='version', version=f'GabeSphere Companion Tool {__version__}')
     parser.add_argument('--verbose', '-v', action='store_true', help='Enable verbose logging')
     parser.add_argument('--no-restart', action='store_true', help='Skip starting Steam (if not running) and skip restarting Sunshine/Apollo')
     parser.add_argument('--dry-run', action='store_true', help='Show what would be done without making changes')
@@ -2585,7 +2585,7 @@ def main() -> None:
     parser.add_argument(
         '--mic-status',
         action='store_true',
-        help='Print GameSphere Mic / voice bridge status JSON and exit',
+        help='Print GabeSphere Mic / voice bridge status JSON and exit',
     )
     parser.add_argument('--remove-games', action='store_true', help='Remove all games (Steam + manually added); keep only stock apps Desktop, Steam, Virtual Display')
     parser.add_argument('--auto-config', action='store_true', help='Write a .env file from auto-detected paths and exit')
@@ -2594,7 +2594,7 @@ def main() -> None:
     parser.add_argument('--apply-update', action='store_true', help='Install the newest GitHub Release for this platform')
     parser.add_argument('--host-tuning', action='store_true', help='Apply host tuning after import (tiles, prep scripts, NVIDIA snapshot)')
     parser.add_argument('--host-tuning-only', action='store_true', help='Apply host tuning and exit (no library import)')
-    parser.add_argument('--host-bridge', action='store_true', help='Run GameSphere Companion host daemon in the foreground (TCP 47998)')
+    parser.add_argument('--host-bridge', action='store_true', help='Run GabeSphere Companion host daemon in the foreground (TCP 47998)')
     parser.add_argument('--host-daemon', action='store_true', help='Same as --host-bridge (always-on host daemon; no GUI)')
     parser.add_argument('--host-daemon-install', action='store_true', help='Install login/boot autostart for the host daemon and start it')
     parser.add_argument('--host-daemon-uninstall', action='store_true', help='Stop the host daemon and remove autostart')
@@ -2604,7 +2604,7 @@ def main() -> None:
     parser.add_argument(
         '--setup-mic',
         action='store_true',
-        help='Set up Mic to PC: PipeWire “GameSphere Mic” on Linux (no VBAN); legacy VB-CABLE on Windows',
+        help='Set up Mic to PC: PipeWire “GabeSphere Mic” on Linux (no VBAN); legacy VB-CABLE on Windows',
     )
     parser.add_argument(
         '--setup-mic-info',
@@ -2624,7 +2624,7 @@ def main() -> None:
     parser.add_argument(
         '--vban-feeder-stop',
         action='store_true',
-        help='Stop a running GameSphere VBAN feeder',
+        help='Stop a running GabeSphere VBAN feeder',
     )
     args = parser.parse_args()
 
@@ -2923,10 +2923,10 @@ def main() -> None:
             )
 
         # Tag existing Non-Steam Sunshine apps from shortcuts.vdf exe (Eden → Switch, etc.)
-        # so GameSphere can shelf by launch backend without seeing the host cmd.
+        # so GabeSphere can shelf by launch backend without seeing the host cmd.
         retagged = _retag_nonsteam_app_names(updated_apps, installed_shortcuts)
         if retagged:
-            logging.info("Tagged %d Non-Steam app(s) with GameSphere platform suffixes", retagged)
+            logging.info("Tagged %d Non-Steam app(s) with GabeSphere platform suffixes", retagged)
 
         from host_tuning.steam_playtime import collect_playtimes, stamp_apps
 

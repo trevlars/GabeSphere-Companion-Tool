@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unattended GameSphere Companion Tool update from GitHub Releases.
+# Unattended GabeSphere Companion Tool update from GitHub Releases.
 # Updates git / Flatpak / AppImage installs in place. Does not import games or
 # restart Sunshine/Steam. Opt out: GAMESPHERE_AUTO_UPDATE=0
 set -euo pipefail
@@ -15,7 +15,7 @@ APPIMAGE="${GAMESPHERE_APPIMAGE:-$HOME/.local/bin/GameSphere-Import-Tool-x86_64.
 if [[ ! -x "$APPIMAGE" && -x "$HOME/.local/bin/GameSphere-Import-Tool.AppImage" ]]; then
   APPIMAGE="$HOME/.local/bin/GameSphere-Import-Tool.AppImage"
 fi
-API="https://api.github.com/repos/trevlars/GameSphere-Companion-Tool/releases?per_page=20"
+API="https://api.github.com/repos/trevlars/GabeSphere-Companion-Tool/releases?per_page=20"
 
 META="$(mktemp)"
 cleanup() { rm -f "$META"; }

@@ -86,7 +86,7 @@ def ensure_default_tiles(config_dir: str) -> Tuple[str, str]:
             continue
         img = Image.new("RGB", (600, 900), color)
         draw = ImageDraw.Draw(img)
-        draw.text((40, 420), f"GameSphere\n{label}", fill=(220, 220, 230))
+        draw.text((40, 420), f"GabeSphere\n{label}", fill=(220, 220, 230))
         img.save(path, "PNG")
     return desktop, steam
 

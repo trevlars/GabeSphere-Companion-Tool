@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot patch for HTPC sunshine-stream-prep + profile-audio (GameSphere stream mic pin).
+# One-shot patch for HTPC sunshine-stream-prep + profile-audio (GabeSphere stream mic pin).
 set -euo pipefail
 
 PREP="${HOME}/.local/bin/sunshine-stream-prep.sh"
@@ -21,7 +21,7 @@ prof_path = Path(sys.argv[2])
 
 text = prep_path.read_text(encoding="utf-8")
 start_hook = """
-    # GameSphere clients: Steam Voice + Pulse default → GameSphere Mic (after profile-audio).
+    # GabeSphere clients: Steam Voice + Pulse default → GabeSphere Mic (after profile-audio).
     if [[ -x "$HOME/.local/bin/gamesphere-stream-mic.sh" ]]; then
       "$HOME/.local/bin/gamesphere-stream-mic.sh" start >/dev/null 2>&1 || true
     fi
@@ -49,7 +49,7 @@ p = prof_path.read_text(encoding="utf-8")
 if "pin_gamesphere_stream_mic" not in p:
     pin_fn = r'''
 pin_gamesphere_stream_mic() {
-  # While a GameSphere (non–Steam Link) stream is active, keep Pulse default on
+  # While a GabeSphere (non–Steam Link) stream is active, keep Pulse default on
   # gamesphere_mic so Steam/Discord hear the phone uplink. Jarvis may still use DualSense.
   local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   local flag="$runtime/gamesphere-stream-mic.active"
@@ -64,7 +64,7 @@ pin_gamesphere_stream_mic() {
   ensure_gamesphere_mic
   if pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qx gamesphere_mic; then
     pactl set-default-source gamesphere_mic 2>/dev/null || true
-    echo "profile-audio: GameSphere stream mic pin → gamesphere_mic"
+    echo "profile-audio: GabeSphere stream mic pin → gamesphere_mic"
   fi
 }
 

@@ -59,7 +59,7 @@ class WannaPlayTests(unittest.TestCase):
                 "pushReady": False,
                 "pushStatus": (
                     "Lock-screen Wanna play needs an APNs Auth Key (.p8) on this PC — "
-                    "friends still get the ping if GameSphere is open."
+                    "friends still get the ping if GabeSphere is open."
                 ),
             },
         )

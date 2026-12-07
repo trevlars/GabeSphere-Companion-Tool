@@ -16,7 +16,7 @@ from host_tuning.config import load_config
 _log = logging.getLogger(__name__)
 
 # Sunshine UPnP would also publish 47990 (web UI). Companion maps the data ports.
-# `gamepad` is not here: controller_policy sets it per stream (ds5 GameSphere, x360 Steam Link).
+# `gamepad` is not here: controller_policy sets it per stream (ds5 GabeSphere, x360 Steam Link).
 RECOMMENDED = {
     "upnp": "disabled",
     "origin_web_ui_allowed": "pc",
@@ -98,7 +98,7 @@ def _replace_or_append(text: str, key: str, value: str) -> str:
     if commented.search(text):
         return commented.sub(replacement, text, count=1)
     suffix = "" if text.endswith("\n") or not text else "\n"
-    return text + suffix + f"\n# GameSphere Companion WAN-safe (never expose 47990)\n{replacement}\n"
+    return text + suffix + f"\n# GabeSphere Companion WAN-safe (never expose 47990)\n{replacement}\n"
 
 
 def apply_recommended(path: str = "", *, dry_run: bool = False) -> Dict[str, Any]:
@@ -130,7 +130,7 @@ def apply_recommended(path: str = "", *, dry_run: bool = False) -> Dict[str, Any
 
     if missing:
         suffix = "" if text.endswith("\n") or not text else "\n"
-        block = suffix + "\n# GameSphere Companion WAN-safe (web UI stays localhost)\n"
+        block = suffix + "\n# GabeSphere Companion WAN-safe (web UI stays localhost)\n"
         block += "".join(f"{k} = {v}\n" for k, v in missing)
         text = text + block
 

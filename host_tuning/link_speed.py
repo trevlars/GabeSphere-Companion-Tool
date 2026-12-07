@@ -118,7 +118,7 @@ def netinfo_json(adapter: str, session_active: bool = False) -> str:
     return json.dumps(payload)
 
 
-def request_client_speed(adapter: str, mbps: int, client_name: str = "GameSphere") -> Tuple[str, str]:
+def request_client_speed(adapter: str, mbps: int, client_name: str = "GabeSphere") -> Tuple[str, str]:
     cfg = load_config()
     if not cfg.link_speed_enabled:
         return "ERR_NOT_ALLOWED", "host tuning disabled"

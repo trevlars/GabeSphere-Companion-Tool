@@ -1,8 +1,8 @@
 # StreamTweak feature parity
 
-GameSphere Companion Tool adapts host-side ideas from [StreamTweak](https://github.com/FoggyBytes/StreamTweak) (FoggyBytes, GPL-3.0). This document is an honest map of what is ported, partial, or intentionally out of scope for a **cross-platform, host-agnostic CLI**.
+GabeSphere Companion Tool adapts host-side ideas from [StreamTweak](https://github.com/FoggyBytes/StreamTweak) (FoggyBytes, GPL-3.0). This document is an honest map of what is ported, partial, or intentionally out of scope for a **cross-platform, host-agnostic CLI**.
 
-StreamTweak targets **Windows + StreamLight**. We target **any Moonlight-compatible host** + **any Moonlight client** (including [GameSphere](https://github.com/trevlars/GameSphere)).
+StreamTweak targets **Windows + StreamLight**. We target **any Moonlight-compatible host** + **any Moonlight client** (including [GabeSphere](https://www.gabesphere.com)).
 
 ---
 
@@ -111,7 +111,7 @@ StreamTweak targets **Windows + StreamLight**. We target **any Moonlight-compati
 | `LASTSESSION` | ✅ |
 | `SESSIONDATA` | ✅ |
 | `APPSTORES` | ✅ |
-| `PLAYTIMES` | ✅ | Local Steam `localconfig.vdf` + Non-Steam shortcuts (GameSphere hours badge) |
+| `PLAYTIMES` | ✅ | Local Steam `localconfig.vdf` + Non-Steam shortcuts (GabeSphere hours badge) |
 | `GAMESTATE` | 🟡 |
 | `LOCKSTATE` | 🟡 |
 | `ENROLL` / `AUTH1` (RSA) | ⬜ | Optional shared secret instead |

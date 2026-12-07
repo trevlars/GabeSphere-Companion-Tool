@@ -58,7 +58,7 @@ class HostDaemonArtifactTests(unittest.TestCase):
     def test_macos_plist_keepalive(self):
         plist = hd.macos_plist_body(
             ["/usr/bin/python3", "/tmp/main.py", "--host-bridge"],
-            "/tmp/GameSphere-Companion-Tool",
+            "/tmp/GabeSphere-Companion-Tool",
         )
         self.assertIn("<key>KeepAlive</key>", plist)
         self.assertIn("<true/>", plist)

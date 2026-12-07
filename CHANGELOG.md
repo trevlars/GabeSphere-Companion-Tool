@@ -1,13 +1,24 @@
 # Changelog
 
-All notable changes to GameSphere Companion Tool (formerly Import Tool) are documented here.
+All notable changes to GabeSphere Companion Tool (formerly Import Tool) are documented here. The app and this tool took the name GabeSphere in 1.5.39; earlier entries use the current name.
 
 ## [Unreleased]
+
+## [1.5.39] — 2026-12-07
+
+### Changed
+- **The app is now called GabeSphere**, and this is **GabeSphere Companion Tool**. The new name is on everything shown to you: the window, the Flatpak/desktop entry, the Decky plugin, update messages, service descriptions, installer output, and the docs. The website is [www.gabesphere.com](https://www.gabesphere.com).
+- **The virtual mic is labelled “GabeSphere Mic”.** Its PipeWire id is still `gamesphere_mic`, so Steam voice and the stream mic pin are unaffected. An app that remembers the mic by its label (Discord, OBS) may need the mic picked again. Set `GAMESPHERE_PC_MIC_NAME` to keep another label.
+- **Repositories moved** to `trevlars/GabeSphere-Companion-Tool` and `trevlars/GabeSphere-Source`. GitHub redirects the old addresses, so installed copies keep updating.
+- **Nothing you installed is renamed.** The `gamesphere-import` command, the `gamesphere-*` scripts and services, `GAMESPHERE_*` settings, config and log folders, the Flatpak app ID, release file names (`GamesphereImportTool.exe`, `GameSphere-Import-Tool-x86_64.AppImage`), the Windows task and firewall rule names, and the VBAN stream name `GameSphere` on the legacy Windows mic path are all as before.
+- **Decky** lists the plugin as GabeSphere Companion Tool. If its panel shows errors right after the update, restart Decky or reboot once.
+- **Stream mic pin** also recognises a Sunshine client named GabeSphere.
+- **Legal and support pages** live on [www.gabesphere.com](https://www.gabesphere.com); the copies published from this repo now redirect there.
 
 ## [1.5.38] — 2026-10-21
 
 ### Added
-- **HOSTINFO Wake-on-LAN fields** — `wolMac`, `wolNic`, `wolReady`, and `wolWakeOn` so GameSphere can wake the PC without Sunshine’s zero MAC placeholder.
+- **HOSTINFO Wake-on-LAN fields** — `wolMac`, `wolNic`, `wolReady`, and `wolWakeOn` so GabeSphere can wake the PC without Sunshine’s zero MAC placeholder.
 - **Host sleep in COOPSTATE** — Linux `PrepareForSleep` watcher publishes `hostSleeping` / `hostSleepReason` so phones skip “connection terminated” noise when the PC sleeps; clears couch co-op on sleep.
 
 ### Fixed
@@ -21,7 +32,7 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.36] — 2026-09-28
 
 ### Added
-- **ENSUREAPP bridge verb** — GameSphere “Push to Sphere” can ask Companion to merge one Steam `steamAppId` into Sunshine `apps.json` without restarting the host. CAPS advertises `ENSUREAPP`. Optional background `steam://install/<id>` when the title is not installed yet.
+- **ENSUREAPP bridge verb** — GabeSphere “Push to Sphere” can ask Companion to merge one Steam `steamAppId` into Sunshine `apps.json` without restarting the host. CAPS advertises `ENSUREAPP`. Optional background `steam://install/<id>` when the title is not installed yet.
 
 ## [1.5.35] — 2026-09-28
 
@@ -36,8 +47,8 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.33] — 2026-09-28
 
 ### Added
-- **Adaptive mic bitrate (Opus)** — GSVC v2 Opus uplink; Companion decodes via system `libopus`. Phone **Auto** uses PCM on a good LAN and Opus ABR from RTT/loss; **High** = PCM; **Data saver** = ~16 kbps Opus. Mixer always ACKs (silence when solo) so Auto can measure RTT. Needs GameSphere **1(323)+**.
-- **Decky UI 1.4.0** — menu name **GameSphere Companion Tool**; Overview quick actions; **Test mic (3s peak)** + **Open Mic Test (fullscreen)**; AEC toggle; doctor; WAN glance; import options collapsed by default.
+- **Adaptive mic bitrate (Opus)** — GSVC v2 Opus uplink; Companion decodes via system `libopus`. Phone **Auto** uses PCM on a good LAN and Opus ABR from RTT/loss; **High** = PCM; **Data saver** = ~16 kbps Opus. Mixer always ACKs (silence when solo) so Auto can measure RTT. Needs GabeSphere **1(323)+**.
+- **Decky UI 1.4.0** — menu name **GabeSphere Companion Tool**; Overview quick actions; **Test mic (3s peak)** + **Open Mic Test (fullscreen)**; AEC toggle; doctor; WAN glance; import options collapsed by default.
 
 ### Fixed
 - **iOS Quit left the PC game running** — `SESSIONEND host_quit` was skipped because Sunshine still looked `SERVER_BUSY` (the quitting phone). Only skip when 2+ co-op pads are attached; retry + `{game,store}` hints when `currentgame` is already 0.
@@ -51,23 +62,23 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.32] — 2026-09-27
 
 ### Changed
-- **GameSphere Mic / GSVC at 48 kHz** — phone captures and sends 48 kHz (10 ms frames); PipeWire sink matches. Clearer than 16 kHz without bringing back AEC chop.
+- **GabeSphere Mic / GSVC at 48 kHz** — phone captures and sends 48 kHz (10 ms frames); PipeWire sink matches. Clearer than 16 kHz without bringing back AEC chop.
 
 ## [1.5.31] — 2026-09-27
 
 ### Fixed
-- **GameSphere Mic still choppy** — AEC off by default; native **16 kHz** PipeWire path; pacat feeder uses a monotonic ring buffer (no per-frame flush / no held-frame robot stutter).
+- **GabeSphere Mic still choppy** — AEC off by default; native **16 kHz** PipeWire path; pacat feeder uses a monotonic ring buffer (no per-frame flush / no held-frame robot stutter).
 
 ## [1.5.30] — 2026-09-27
 
 ### Fixed
-- **GameSphere Mic choppy/robotic** — PipeWire mic + WebRTC AEC run at **48 kHz** (phone 16 kHz upsampled in the feeder). Old 16 kHz AEC vs 48 kHz HDMI sounded robotic; NS/HPF disabled.
+- **GabeSphere Mic choppy/robotic** — PipeWire mic + WebRTC AEC run at **48 kHz** (phone 16 kHz upsampled in the feeder). Old 16 kHz AEC vs 48 kHz HDMI sounded robotic; NS/HPF disabled.
 - **HTPC Mic Test** — record→playback hear-yourself without live speaker feedback.
 
 ## [1.5.29] — 2026-09-27
 
 ### Fixed
-- **Silent GameSphere streams after 5.1 tap** — Sunshine `pa_simple_new` fails when `audio_sink` channel count ≠ client request (5.1/7.1 vs stereo). Capture tap defaults to **stereo** again; mode persists so stream-prep `ensure` cannot flip it. Optional 5.1 only when host + client both use 6ch.
+- **Silent GabeSphere streams after 5.1 tap** — Sunshine `pa_simple_new` fails when `audio_sink` channel count ≠ client request (5.1/7.1 vs stereo). Capture tap defaults to **stereo** again; mode persists so stream-prep `ensure` cannot flip it. Optional 5.1 only when host + client both use 6ch.
 
 ## [1.5.28] — 2026-09-27
 
@@ -77,12 +88,12 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.27] — 2026-09-27
 
 ### Added
-- **Auto Steam mic on GameSphere streams** — when a GameSphere (iPhone/iPad) Sunshine session starts, Companion sets Steam `selectedMic` + Pulse default source to **GameSphere Mic** (`gamesphere-stream-mic.sh` / host prep). Steam Link sessions are skipped. Prior Pulse default is restored on stream stop. Bazzite `profile-audio` honors the stream mic pin so DualSense / voice-iso cannot steal the default mid-stream.
+- **Auto Steam mic on GabeSphere streams** — when a GabeSphere (iPhone/iPad) Sunshine session starts, Companion sets Steam `selectedMic` + Pulse default source to **GabeSphere Mic** (`gamesphere-stream-mic.sh` / host prep). Steam Link sessions are skipped. Prior Pulse default is restored on stream stop. Bazzite `profile-audio` honors the stream mic pin so DualSense / voice-iso cannot steal the default mid-stream.
 
 ## [1.5.26] — 2026-09-27
 
 ### Added
-- **GameSphere Mic HDMI-monitor AEC** — WebRTC echo cancel uses a **copy** of the HDMI monitor (`gamesphere_aec_ref`) so room gameplay is subtracted from the phone mic before Steam/Discord. Speakers/AVR OK; never `sink_master=<HDMI>` (that crackled Sunshine). Opt out: `GAMESPHERE_MIC_AEC=0` or `gamesphere-pc-mic-setup.sh aec-off`.
+- **GabeSphere Mic HDMI-monitor AEC** — WebRTC echo cancel uses a **copy** of the HDMI monitor (`gamesphere_aec_ref`) so room gameplay is subtracted from the phone mic before Steam/Discord. Speakers/AVR OK; never `sink_master=<HDMI>` (that crackled Sunshine). Opt out: `GAMESPHERE_MIC_AEC=0` or `gamesphere-pc-mic-setup.sh aec-off`.
 
 ### Changed
 - Decky Mic panel shows AEC state; `--mic-status` / voice bridge report `aec` + `aecMode`.
@@ -91,7 +102,7 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 
 ### Added
 - **Library auto-sync** — `gamesphere-library-sync.timer` runs `gamesphere-import --library-sync --no-restart` about every 15 minutes so new Steam games and Non-Steam shortcuts land in Sunshine without a mid-stream restart. Opt out: `GAMESPHERE_AUTO_SYNC=0`. Decky toggle + **Sync now** + last-run status.
-- **Decky Mic section** — shows GameSphere Mic / PipeWire status and a one-tap **Set up GameSphere Mic** (`--mic-status` / `--setup-mic`).
+- **Decky Mic section** — shows GabeSphere Mic / PipeWire status and a one-tap **Set up GabeSphere Mic** (`--mic-status` / `--setup-mic`).
 
 ### Fixed
 - **Steam tool/runtime filter** — versioned Proton and Steam Linux Runtime names (e.g. `Proton 10.0`, `Steam Linux Runtime 4.0`) are skipped, and existing tool tiles are pruned on sync so auto-sync does not keep them in Sunshine.
@@ -105,7 +116,7 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 - **Decky plugin was broken on Bazzite/Steam Deck** — it ran as root (`_root_`) and looked for the Companion CLI under `/root/.local/...`, so the panel only showed an error even when Companion was installed for the real user. Paths now use `DECKY_USER_HOME`, commands run as the Steam user, and the root flag is removed.
 
 ### Changed
-- **Decky plugin renamed to GameSphere Companion** (plugin id `gamesphere-companion`, UI title updated). Installer replaces the old `gamesphere-import` symlink.
+- **Decky plugin renamed to Companion** (plugin id `gamesphere-companion`, UI title updated). Installer replaces the old `gamesphere-import` symlink.
 
 ## [1.5.23] — 2026-09-24
 
@@ -123,7 +134,7 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.21] — 2026-09-24
 
 ### Fixed
-- **Native Steam / Proton games had no controller during a GameSphere stream** (e.g. Big Walk). Proton games only read Steam Input's `28de:11ff` "Microsoft X-Box 360 pad N" clones, and the couch co-op watcher set those to mode 000 every second for the whole stream. Clones are now hidden only while an emulator is running (Eden, Ryujinx, Dolphin, RetroArch, Cemu, Azahar, HarbourMasters, …), on the Steam Link playroom profile (unchanged), or when forced — and made readable again within a second after the emulator exits.
+- **Native Steam / Proton games had no controller during a GabeSphere stream** (e.g. Big Walk). Proton games only read Steam Input's `28de:11ff` "Microsoft X-Box 360 pad N" clones, and the couch co-op watcher set those to mode 000 every second for the whole stream. Clones are now hidden only while an emulator is running (Eden, Ryujinx, Dolphin, RetroArch, Cemu, Azahar, HarbourMasters, …), on the Steam Link playroom profile (unchanged), or when forced — and made readable again within a second after the emulator exits.
 - **"Restored" clones stayed unreadable** — hiding drops the udev `uaccess` ACL, and the seat user is usually not in the `input` group, so restoring mode bits alone did nothing. Restore now re-grants the ACL.
 - **WAN setup flipped Sunshine to `gamepad = x360`**, overriding the per-stream DualSense profile on the next Sunshine restart. The controller policy alone now owns `gamepad`.
 
@@ -135,15 +146,15 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 - `logs/` in the install dir is git-ignored so release updates (`git clean`) keep the CLI log.
 
 ### Notes
-- Couch co-op trade-off: native Linux games that ignore Steam's SDL environment could see a duplicate pad in multi-player GameSphere sessions. Use `gamesphere-hide-steam-clones.sh --force` for those; Proton games need the clones and are the common case.
+- Couch co-op trade-off: native Linux games that ignore Steam's SDL environment could see a duplicate pad in multi-player GabeSphere sessions. Use `gamesphere-hide-steam-clones.sh --force` for those; Proton games need the clones and are the common case.
 
 ## [1.5.20] — 2026-09-21
 
 ### Fixed
-- **Steam voice input stuck on Default** — when the PipeWire **GameSphere Mic** device is created (`VOICE start` / `--setup-mic`), Companion now patches each local Steam account's `SteamVoiceSettings` to `selectedMic: gamesphere_mic` and sets the Pulse default source. Steam still needs a restart once to load the new device list, but you no longer have to hunt the setting after every mic setup.
+- **Steam voice input stuck on Default** — when the PipeWire **GabeSphere Mic** device is created (`VOICE start` / `--setup-mic`), Companion now patches each local Steam account's `SteamVoiceSettings` to `selectedMic: gamesphere_mic` and sets the Pulse default source. Steam still needs a restart once to load the new device list, but you no longer have to hunt the setting after every mic setup.
 
 ### Notes
-- Matches GameSphere iOS **1(298)+** party voice + Mic to PC LAN routing (`10.0.5.x` UDP 48020).
+- Matches GabeSphere iOS **1(298)+** party voice + Mic to PC LAN routing (`10.0.5.x` UDP 48020).
 
 ## [1.5.19] — 2026-09-21
 
@@ -155,8 +166,8 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 ## [1.5.18] — 2026-09-20
 
 ### Added
-- **Streaming controller policy** — Companion picks Sunshine virtual gamepad per client: GameSphere → **ds5** (gyro + touchpad) or **x360** (Xbox layout), Steam Link IPs → **x360** with Exlene-friendly P1 rules.
-- **Bridge verbs `GETCONTROLLER` / `SETCONTROLLER`** — read or override policy from GameSphere (`gamepad`: `auto` | `ds5` | `x360`, `context`, `applyNow`).
+- **Streaming controller policy** — Companion picks Sunshine virtual gamepad per client: GabeSphere → **ds5** (gyro + touchpad) or **x360** (Xbox layout), Steam Link IPs → **x360** with Exlene-friendly P1 rules.
+- **Bridge verbs `GETCONTROLLER` / `SETCONTROLLER`** — read or override policy from GabeSphere (`gamepad`: `auto` | `ds5` | `x360`, `context`, `applyNow`).
 - **`gamesphere-stream-controller-prep.sh`** — installed by `install-linux.sh`; runs on stream start and game launch (`bind sync`).
 - **EmuDeck-style emulator rebind** on stream start when optional host scripts are present (`bazzite-controller-detect.py`, Cemu bind, Harkinian sync).
 
@@ -168,13 +179,13 @@ All notable changes to GameSphere Companion Tool (formerly Import Tool) are docu
 
 ### Added
 - **Epic / Xbox / GOG quit parity** — non-Steam imports get `gamesphere-store-close` prep-cmd undo on Windows (same one-tap Quit App behavior as Steam).
-- **`GAMESTATE.processAlive`** — Companion reports when the launched game process is gone so GameSphere can end the stream when Epic/Xbox titles exit without changing Sunshine `currentgame`.
+- **`GAMESTATE.processAlive`** — Companion reports when the launched game process is gone so GabeSphere can end the stream when Epic/Xbox titles exit without changing Sunshine `currentgame`.
 - **`sunshine_quit` apps.json routing** — `SESSIONEND host_quit` resolves the running tile from `apps.json` and spawns Steam vs store close helpers; accepts optional `{game, store}` hints from the phone.
 
 ## [1.5.16] — 2026-09-18
 
 ### Changed
-- **Renamed to GameSphere Companion Tool** everywhere it is shown to you: the app window, the Flatpak/desktop entry, the Deck plugin panel, update messages, systemd unit descriptions, installer output, and all docs. The command (`gamesphere-import`), Flatpak app ID, release filenames, and repo URL are unchanged, so existing installs and auto-update keep working.
+- **Renamed from Import Tool to Companion Tool** everywhere it is shown to you: the app window, the Flatpak/desktop entry, the Deck plugin panel, update messages, systemd unit descriptions, installer output, and all docs. The command (`gamesphere-import`), Flatpak app ID, release filenames, and repo URL are unchanged, so existing installs and auto-update keep working.
 
 ### Fixed
 - **Deck bridge toggle** no longer reinstalls unit files when you switch the bridge *off* — a stale install dir could overwrite a working unit or leave the toggle stuck.
@@ -301,7 +312,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 - **Disk-backed ROM hash cache** — `metadata_catalog_cache.json` avoids re-hashing unchanged ROMs; apps.json launch lines are scanned first.
 
 ### Fixed
-- **`--doctor` mic check** — idle HTPC passes when GameSphere Mic is not hot yet (session-scoped; never system default); real failures still fail during an active voice/stream session.
+- **`--doctor` mic check** — idle HTPC passes when GabeSphere Mic is not hot yet (session-scoped; never system default); real failures still fail during an active voice/stream session.
 - **`--setup` logrotate** — installs `~/.config/logrotate.d/gamesphere-companion` from shipped config (user-level, no sudo).
 
 ## [1.5.2] — 2026-09-16
@@ -339,7 +350,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 - **Host firewall helper** — TCP 47984/47989/48010/47998 and UDP 47998–48000/48002/48010/48020 (never 47990) via firewalld/ufw/Windows Firewall.
 - **Sunshine recommended conf** now includes `gamepad = x360` plus WAN-safe `upnp` / `origin_web_ui_allowed` / `wan_encryption` (still never restarts Sunshine mid-game).
 - **PLAYREPLY echo** — guest I'm in / You're going down / Can't right now is accepted on TCP 47998 and attached to `COOPSTATE` as `coopChat[]` / `playReplies[]` / `playReply` (last 8, TTL ~30s) so P1 sees bubbles.
-- Product branding on GitHub Releases: **GameSphere Companion Tool** (repo/binary IDs unchanged).
+- Product branding on GitHub Releases: **Companion Tool** (repo/binary IDs unchanged).
 
 ### Changed
 - Couch co-op is generic Sunshine x360 + Companion slot lock. Host-specific pad/mic scripts are not part of Companion.
@@ -353,7 +364,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 - **P1–P4 slot stability** — join-order seats are locked. Pad blips, Steam `28de:11ff` clones, and the watcher no longer reshuffle two live players. Host Swap (`SLOTSWAP`) is the only remap.
 
 ### Added
-- **COOPSTATE / auto-pause** — when 2–4 GameSphere clients are in one Sunshine session and any connection is dropping frames, the host is told to pause (Start/Menu). Hysteresis + cooldown so hitches don’t pause-loop. Guests get no Resume/Quit chrome.
+- **COOPSTATE / auto-pause** — when 2–4 GabeSphere clients are in one Sunshine session and any connection is dropping frames, the host is told to pause (Start/Menu). Hysteresis + cooldown so hitches don’t pause-loop. Guests get no Resume/Quit chrome.
 - **HOSTINFO** — host SteamID + persona + avatar URL for guest “playing with” chrome.
 - **WAN remote play** — invite URLs carry `host=` + `lan=` + `wan=`. `host_tuning_cli.py wan` / `WANSETUP` prints ports, firewall, hairpin notes. TCP 47984/47989/48010/47998; UDP 47998–48000, 48002, 48010; voice UDP 48020. Never 47990.
 - **In-stream voice mixer** — UDP PCM on 48020. Mixes phone mics only (no HDMI tap / no WebRTC AEC on Sunshine).
@@ -370,13 +381,13 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 
 ### Added
 - **Local playtime** — reads Steam `localconfig.vdf` / `sharedconfig.vdf` plus Non-Steam `shortcuts.vdf` `LastPlayTime` (no Web API key). Stamps `_gamesphere_playtime_minutes` / `_gamesphere_last_played` on `apps.json`.
-- **`PLAYTIMES` bridge verb** — JSON `{ "games": [{ name, minutes, lastPlayed, steamAppId, shortAppId, sunshineId }] }` so GameSphere can badge emu / shortcut hours.
+- **`PLAYTIMES` bridge verb** — JSON `{ "games": [{ name, minutes, lastPlayed, steamAppId, shortAppId, sunshineId }] }` so GabeSphere can badge emu / shortcut hours.
 
 ## [1.4.0] — 2026-09-14
 
 ### Added
 - **Guest invites** — host bridge verbs `INVITE`, `JOINPIN`, `INVITEEND`. Companion Tool posts the friend's Moonlight PIN to Sunshine/Apollo and unpairs that client when the host quits.
-- Product name **GameSphere Companion Tool** (binary and GitHub repo unchanged).
+- Product name **Companion Tool** (binary and GitHub repo unchanged).
 
 ## [1.3.3] — 2026-09-13
 
@@ -407,7 +418,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 ## [1.3.0] — 2026-09-13
 
 ### Added
-- **Mic to PC — Windows VB-CABLE** — **Set up mic for GameSphere** / `--setup-mic` installs VB-CABLE (license prompt, not bundled) and starts a bundled OSS VBAN feeder into **CABLE Input**. Discord/OBS use **CABLE Output**. No VoiceMeeter. Linux PipeWire path unchanged. See [docs/MIC-TO-PC.md](docs/MIC-TO-PC.md).
+- **Mic to PC — Windows VB-CABLE** — **Set up mic for GabeSphere** / `--setup-mic` installs VB-CABLE (license prompt, not bundled) and starts a bundled OSS VBAN feeder into **CABLE Input**. Discord/OBS use **CABLE Output**. No VoiceMeeter. Linux PipeWire path unchanged. See [docs/MIC-TO-PC.md](docs/MIC-TO-PC.md).
 
 ## [1.2.5] — 2026-09-11
 
@@ -437,7 +448,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 ## [1.2.2] — 2026-09-11
 
 ### Added
-- **DeckyLoader plugin v1.2.1** — status panel, import toggles (dry run, skip restart, host tuning, verbose), host tuning init/apply, GameSphere bridge systemd toggle, update checks, path refresh
+- **DeckyLoader plugin v1.2.1** — status panel, import toggles (dry run, skip restart, host tuning, verbose), host tuning init/apply, GabeSphere bridge systemd toggle, update checks, path refresh
 - **`decky/test_backend.py`** — SSH/CI smoke test without Decky runtime
 - Prebuilt **`decky/dist/`** in repo (no Node required on Deck/Bazzite)
 
@@ -453,7 +464,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 ### Added
 - **Bridge verbs** — `APPSTORES` (store badges from `apps.json`), `GAMESTATE` (launch heuristic), `LOCKSTATE` (screen lock)
 - **`docs/STREAMTWEAK_PARITY.md`** — explicit feature matrix vs StreamTweak
-- **Host-agnostic integration docs** — expanded [HOST_INTEGRATION.md](docs/HOST_INTEGRATION.md) for Sunshine, Apollo, Vibeshine, Vibepollo, GameSphere, shortcuts/custom games, bridge embedding
+- **Host-agnostic integration docs** — expanded [HOST_INTEGRATION.md](docs/HOST_INTEGRATION.md) for Sunshine, Apollo, Vibeshine, Vibepollo, GabeSphere, shortcuts/custom games, bridge embedding
 - **`docs/CLIENT_BRIDGE.md`** — TCP 47998 wire protocol for Moonlight clients
 - **`scripts/systemd/gamesphere-host-bridge.service`** — optional user service (`GAMESPHERE_ENABLE_HOST_BRIDGE=1` on install)
 
@@ -515,7 +526,7 @@ Stability pass across every feature. Nothing here changes how you use the tool.
 ## [0.3.1] — 2026-09-08
 
 ### Fixed
-- **Quit App leaves Steam game running on Linux/macOS** — detached `setsid steam steam://rungameid/…` launches are not tracked by Sunshine, so Moonlight/GameSphere `/cancel` only ran stream-prep undo and left the game open. Imported (and repaired) Steam apps now include a prep-cmd undo that terminates processes with matching `SteamAppId` / `SteamGameId` (helper script `gamesphere-steam-close.sh`, with inline bash fallback).
+- **Quit App leaves Steam game running on Linux/macOS** — detached `setsid steam steam://rungameid/…` launches are not tracked by Sunshine, so Moonlight/GabeSphere `/cancel` only ran stream-prep undo and left the game open. Imported (and repaired) Steam apps now include a prep-cmd undo that terminates processes with matching `SteamAppId` / `SteamGameId` (helper script `gamesphere-steam-close.sh`, with inline bash fallback).
 
 ## [0.3.0] — 2026-09-03
 

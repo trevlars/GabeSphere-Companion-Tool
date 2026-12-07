@@ -138,7 +138,7 @@ def game_state_json(last_log_lines: Optional[List[str]] = None) -> str:
 
 
 def launch_result_json(last_log_lines: Optional[List[str]] = None) -> str:
-    """LAUNCHRESULT — richer status for GameSphere phone UI."""
+    """LAUNCHRESULT — richer status for GabeSphere phone UI."""
     game_state_json(last_log_lines)
     with _lock:
         target = _LAST_LAUNCH

@@ -1,5 +1,5 @@
 [Unit]
-Description=GameSphere Companion — sync Steam library into Sunshine apps.json
+Description=GabeSphere Companion — sync Steam library into Sunshine apps.json
 After=network-online.target
 Wants=network-online.target
 

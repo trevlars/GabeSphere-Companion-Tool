@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=GameSphere Companion Tool
-Comment=Sync Steam libraries into Sunshine for GameSphere streaming
+Name=GabeSphere Companion Tool
+Comment=Sync Steam libraries into Sunshine for GabeSphere streaming
 Exec=gamesphere-import
 Icon=io.github.trevlars.GamesphereImportTool
 Terminal=true
 Categories=Utility;
-Keywords=steam;sunshine;moonlight;gamesphere;streaming;
+Keywords=steam;sunshine;moonlight;gabesphere;streaming;

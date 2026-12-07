@@ -1,6 +1,6 @@
 """ENSUREAPP — add one Steam title to Sunshine apps.json without restarting Sunshine.
 
-Used by GameSphere "Push to Sphere": phone sends ENSUREAPP {"steamAppId":12345}
+Used by GabeSphere "Push to Sphere": phone sends ENSUREAPP {"steamAppId":12345}
 and Companion merges a steam://rungameid shortcut into apps.json (--no-restart).
 """
 

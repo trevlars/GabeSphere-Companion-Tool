@@ -1,6 +1,6 @@
 # User guide
 
-Plain-language help for **GameSphere Companion Tool** (the import wizard plus the always-on host daemon). If you just want download links, start with the [README](../README.md).
+Plain-language help for **GabeSphere Companion Tool** (the import wizard plus the always-on host daemon). If you just want download links, start with the [README](../README.md).
 
 ---
 
@@ -8,7 +8,7 @@ Plain-language help for **GameSphere Companion Tool** (the import wizard plus th
 
 Any Sunshine (or Apollo) PC. You do not SSH into a specific host, and you do not copy leftover helper scripts by hand.
 
-1. **Download** the latest [release](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest).
+1. **Download** the latest [release](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
 2. **Install**
    - Windows: `GamesphereImportTool.exe` → Run as administrator. Daemon registers at logon (`--host-daemon-install`).
    - Linux: `install-linux.sh` or `install-flatpak.sh` (not AppImage alone). Enables `gamesphere-host-bridge.service` + linger.
@@ -20,9 +20,9 @@ Any Sunshine (or Apollo) PC. You do not SSH into a specific host, and you do not
 5. **Sunshine recommended config** (Companion writes this; applies on the next Sunshine restart, never mid-game): `gamepad = x360`, `upnp = disabled` (Companion maps ports instead), `origin_web_ui_allowed = pc`, opportunistic WAN encryption. **Never forward 47990.**
 6. **Router:** turn on UPnP or NAT-PMP. Companion maps game ports when you Invite / Wanna play / start a stream, then unmaps after idle. STUN fills `wan=`.
 7. **Host firewall** (installer tries this): TCP 47984, 47989, 48010, 47998; UDP 47998–48000, 48002, 48010, 48020. Never 47990. See [WAN.md](WAN.md).
-8. **Pair GameSphere** on the LAN, then try Invite. Off-LAN: guest uses cellular; LAN `serverinfo` first, then `wan=`.
+8. **Pair GabeSphere** on the LAN, then try Invite. Off-LAN: guest uses cellular; LAN `serverinfo` first, then `wan=`.
 9. **Couch P2–P4:** join-order seats lock. Linux installer ships and enables udev + `gamesphere-hide-steam-clones.sh` so Steam Input `28de:11ff` clones do not steal pads. Host Swap (`SLOTSWAP`) is the only remap.
-10. **Voice:** UDP 48020 mixes GameSphere mics; **Mic to PC** publishes PipeWire **GameSphere Mic** with optional WebRTC AEC against an HDMI *monitor* copy (speakers OK; never attaches AEC to the HDMI sink). See [MIC-TO-PC.md](MIC-TO-PC.md).
+10. **Voice:** UDP 48020 mixes GabeSphere mics; **Mic to PC** publishes PipeWire **GabeSphere Mic** with optional WebRTC AEC against an HDMI *monitor* copy (speakers OK; never attaches AEC to the HDMI sink). See [MIC-TO-PC.md](MIC-TO-PC.md).
 11. **Optional APNs:** drop `apns.p8` in the Companion config dir — [APNS.md](APNS.md). Wanna play poll still works without it.
 12. **Sunshine web login** in `host_tuning.json` (`sunshine_username` / `sunshine_password`) so JOINPIN can post to localhost:47990. Status / WAN / logs never print that password.
 
@@ -34,7 +34,7 @@ Verbs the daemon serves: JOINPIN, INVITE, JOINREQ / JOINACK, WANNAPLAY, PLAYREG 
 
 ### Install
 
-1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest) from Releases.
+1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) from Releases.
 2. **Right-click → Run as administrator.**
 3. In the app, pick **Sunshine** or **Apollo** (buttons at the top).
 4. Click **Run importer**.
@@ -64,7 +64,7 @@ Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0`, or `GamesphereImportTool.exe --host-
 One command installs from the GitHub release bundle:
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-flatpak.sh | bash
 ```
 
 That command also enables **`gamesphere-import-update.timer`** and the **`gamesphere-host-bridge`** user service (login/boot, restart on crash, journal logs). Downloading only the `.flatpak` bundle does not; use the install script for unattended updates and the always-on daemon.
@@ -87,7 +87,7 @@ flatpak install flathub org.freedesktop.Platform//24.08
 Download, make executable, run — nothing installed system-wide:
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
 chmod +x GameSphere-Import-Tool-x86_64.AppImage
 ./GameSphere-Import-Tool-x86_64.AppImage --dry-run
 ./GameSphere-Import-Tool-x86_64.AppImage
@@ -100,7 +100,7 @@ Move the file to `~/Applications` or `~/.local/bin` if you want it always handy.
 Creates `~/.local/bin/gamesphere-import` and a full source tree under `~/.local/share/gamesphere-import-tool`:
 
 ```bash
-curl -fsSL https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/install-linux.sh | bash
 gamesphere-import --dry-run
 gamesphere-import
 ```
@@ -137,7 +137,7 @@ Use the **DeckyLoader plugin** so you can sync from the quick menu without a key
 
 1. Install the CLI first (Flatpak or `install-linux.sh` — see above).
 2. Follow **[decky/README.md](../decky/README.md)** to enable the plugin.
-3. In Game Mode: **Quick Access → GameSphere Companion → Sync Steam library**.
+3. In Game Mode: **Quick Access → GabeSphere Companion → Sync Steam library**.
 
 The plugin supports dry run, skip restart, host tuning, and bridge toggle — same options as the CLI.
 
@@ -148,8 +148,8 @@ The plugin supports dry run, skip restart, host tuning, and bridge toggle — sa
 macOS is **CLI only** (no GUI). Steam library import is supported; multi-store Windows scanners are not.
 
 ```bash
-git clone https://github.com/trevlars/GameSphere-Companion-Tool.git
-cd GameSphere-Companion-Tool
+git clone https://github.com/trevlars/GabeSphere-Companion-Tool.git
+cd GabeSphere-Companion-Tool
 uv sync
 uv run main.py --auto-config
 uv run main.py --dry-run
@@ -193,9 +193,9 @@ Re-running import is safe — it refreshes the list and fixes older launch/quit 
 
 ## Mic to PC
 
-Same button on every OS: **Set up mic for GameSphere** (Windows GUI) or `gamesphere-import --setup-mic`.
+Same button on every OS: **Set up mic for GabeSphere** (Windows GUI) or `gamesphere-import --setup-mic`.
 
-GameSphere sends the phone mic over VBAN (stream `GameSphere`, UDP `6980`). The Companion Tool configures the PC receiver and shows your LAN IP — then you paste that IP in GameSphere → **Send mic to PC**.
+GabeSphere sends the phone mic over VBAN (stream `GameSphere`, UDP `6980`). The Companion Tool configures the PC receiver and shows your LAN IP — then you paste that IP in GabeSphere → **Send mic to PC**.
 
 - **Windows:** installs VB-CABLE (VB-Audio donationware; you accept the license) and starts a small OSS feeder into **CABLE Input**. Discord uses **CABLE Output**. No VoiceMeeter.
 - **Linux:** PipeWire OSS VBAN module.
@@ -222,7 +222,7 @@ The import GUI is optional. **Leave this running** is handled by the OS service 
 
 WAN remote play (off-LAN friends): Companion auto-maps ports and fills `wan=` — [WAN.md](WAN.md). In-stream voice mixes phone mics on UDP 48020 and does **not** tap HDMI / does **not** attach WebRTC AEC to HDMI.
 
-Wanna play (trusted friends already paired): host GameSphere Swap overlay sends `WANNAPLAY`. Companion pre-auths those UUIDs for **this stream only** so they skip Accept. CLI: `uv run python3 host_tuning_cli.py wanna start --app-name "Celeste"`. Lock-screen push: drop an APNs Auth Key on the host — [APNS.md](APNS.md). See [CLIENT_BRIDGE.md](CLIENT_BRIDGE.md).
+Wanna play (trusted friends already paired): host GabeSphere Swap overlay sends `WANNAPLAY`. Companion pre-auths those UUIDs for **this stream only** so they skip Accept. CLI: `uv run python3 host_tuning_cli.py wanna start --app-name "Celeste"`. Lock-screen push: drop an APNs Auth Key on the host — [APNS.md](APNS.md). See [CLIENT_BRIDGE.md](CLIENT_BRIDGE.md).
 
 Config file:
 
@@ -265,7 +265,7 @@ See [`.env.example`](../.env.example). Common overrides:
 
 ## Updates
 
-New versions come from [GitHub Releases](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest). Testers do **not** need to `git pull`.
+New versions come from [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). Testers do **not** need to `git pull`.
 
 | Platform | How |
 |----------|-----|
@@ -273,7 +273,7 @@ New versions come from [GitHub Releases](https://github.com/trevlars/GameSphere-
 | **Linux** | `install-linux.sh` / `install-flatpak.sh` enable `gamesphere-import-update.timer` (linger when needed) so the newest release applies daily and ~5 minutes after boot. Manual: `gamesphere-import --apply-update`. |
 | **macOS** | No `.app` timer. Source tree: `uv run main.py --apply-update`. |
 | **AppImage** | Portable — no timer. `--apply-update`, or use Flatpak / `install-linux.sh`. |
-| **Any** | Re-run `install-flatpak.sh` / `install-linux.sh`, or download the latest [release](https://github.com/trevlars/GameSphere-Companion-Tool/releases/latest). |
+| **Any** | Re-run `install-flatpak.sh` / `install-linux.sh`, or download the latest [release](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). |
 
 Disable the Linux timer: `systemctl --user disable --now gamesphere-import-update.timer` or `GAMESPHERE_AUTO_UPDATE=0`.
 
@@ -290,7 +290,7 @@ Disable the Linux timer: `systemctl --user disable --now gamesphere-import-updat
 | **No box art** for one title | Steam CDN gap; add optional SteamGridDB key. |
 | **Wrong paths** | `gamesphere-import --print-config`, then edit `.env` or open a GitHub issue. |
 | **Flatpak can’t restart Sunshine** | Ensure `systemctl --user status sunshine` works; try native install or `--no-restart` then restart manually. |
-| **Discord hears nothing (Windows mic)** | Discord input = **CABLE Output**. Re-run **Set up mic for GameSphere**. Reboot once after VB-CABLE install. |
+| **Discord hears nothing (Windows mic)** | Discord input = **CABLE Output**. Re-run **Set up mic for GabeSphere**. Reboot once after VB-CABLE install. |
 | **Invite / WAN / JOINPIN dead** | Daemon must be up (`--host-daemon-status`). Router UPnP on. Never forward 47990. Restart the **bridge only**. |
 | **Guest pad steals host / extra Xbox pads (Linux)** | In emulators, the host daemon hides Steam `28de:11ff` clones (mode 000) while the emulator runs; launchers can run `gamesphere-hide-steam-clones.sh --force` before starting it. Native Steam / Proton games need the clones readable — `python3 -m host_tuning.couch_coop status` shows `clone_policy`. |
 

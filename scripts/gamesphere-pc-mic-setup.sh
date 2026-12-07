@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GameSphere phone mic → PipeWire "GameSphere Mic" with optional HDMI-monitor AEC.
+# GabeSphere phone mic → PipeWire "GabeSphere Mic" with optional HDMI-monitor AEC.
 #
 # Architecture (speaker-friendly, Sunshine-safe):
 #   phone PCM → Companion → gamesphere_mic_sink @ 48 kHz → remap → gamesphere_mic
@@ -12,7 +12,7 @@ set -euo pipefail
 SINK_NAME="${GAMESPHERE_PC_MIC_SINK:-gamesphere_mic_sink}"
 RAW_SOURCE="${GAMESPHERE_PC_MIC_RAW:-gamesphere_mic_raw}"
 SOURCE_NAME="${GAMESPHERE_PC_MIC_SOURCE:-gamesphere_mic}"
-DEVICE_NAME="${GAMESPHERE_PC_MIC_NAME:-GameSphere Mic}"
+DEVICE_NAME="${GAMESPHERE_PC_MIC_NAME:-GabeSphere Mic}"
 AEC_REF="${GAMESPHERE_AEC_REF_SINK:-gamesphere_aec_ref}"
 AEC_SINK="${GAMESPHERE_AEC_SINK:-gamesphere_aec_sink}"
 AEC_LOOP_NAME="gamesphere-hdmi-aec-ref"
@@ -28,9 +28,9 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [install|status|uninstall|info|aec-on|aec-off]
 
-  install    Create GameSphere Mic (raw by default; AEC if GAMESPHERE_MIC_AEC=1)
+  install    Create GabeSphere Mic (raw by default; AEC if GAMESPHERE_MIC_AEC=1)
   status     Show devices / AEC state
-  uninstall  Remove GameSphere Mic + AEC modules
+  uninstall  Remove GabeSphere Mic + AEC modules
   info       Print how Steam should select the mic
   aec-on     Force AEC stack on (48 kHz graph; verify Mic Test levels after)
   aec-off    Install raw mic only (default — reliable uplink)
@@ -140,7 +140,7 @@ ensure_raw_mic() {
       "sink_name=$SINK_NAME" \
       "rate=$MIC_RATE" \
       channels=1 \
-      "sink_properties=device.description=GameSphereMicSink" >/dev/null
+      "sink_properties=device.description=GabeSphereMicSink" >/dev/null
     echo "==> Created sink $SINK_NAME (${MIC_RATE} Hz mono)"
   fi
   # Drop legacy remap that published gamesphere_mic directly from the sink.
@@ -170,7 +170,7 @@ ensure_aec() {
   local hdmi ref_src want_master bound
   hdmi=$(find_hdmi_sink || true)
   if [[ -z "$hdmi" ]]; then
-    echo "==> No HDMI sink found — installing raw GameSphere Mic without AEC" >&2
+    echo "==> No HDMI sink found — installing raw GabeSphere Mic without AEC" >&2
     ensure_raw_passthrough
     return 1
   fi
@@ -182,7 +182,7 @@ ensure_aec() {
       "sink_name=$AEC_REF" \
       rate=48000 \
       channels=2 \
-      "sink_properties=device.description=GameSphereAECRef" >/dev/null
+      "sink_properties=device.description=GabeSphereAECRef" >/dev/null
     echo "==> Created AEC discard sink $AEC_REF"
   fi
 
@@ -266,7 +266,7 @@ print_card() {
     aec_on="yes (WebRTC vs HDMI monitor)"
   fi
   echo ""
-  echo "=== GameSphere Mic (PipeWire) ==="
+  echo "=== GabeSphere Mic (PipeWire) ==="
   echo "Device name : $DEVICE_NAME"
   echo "Source      : $SOURCE_NAME"
   echo "Raw source  : $RAW_SOURCE"
@@ -319,7 +319,7 @@ case "$ACTION" in
   uninstall)
     strip_gamesphere_all
     retire_vban
-    echo "==> Removed GameSphere Mic / AEC modules"
+    echo "==> Removed GabeSphere Mic / AEC modules"
     exit 0
     ;;
   aec-on)

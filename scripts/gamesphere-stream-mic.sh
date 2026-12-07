@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# On GameSphere (iPhone/iPad) Sunshine streams: force Steam + Pulse onto GameSphere Mic.
+# On GabeSphere (iPhone/iPad) Sunshine streams: force Steam + Pulse onto GabeSphere Mic.
 # Steam Link / DualSense playroom paths are left alone.
 set -euo pipefail
 

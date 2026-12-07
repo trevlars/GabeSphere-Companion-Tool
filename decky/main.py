@@ -1,4 +1,4 @@
-"""DeckyLoader backend for GameSphere Companion Tool."""
+"""DeckyLoader backend for GabeSphere Companion Tool."""
 
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ def _run_sync(args: list[str], timeout: int = 600) -> tuple[bool, str, str | Non
     cmd = _resolve_command()
     if not cmd:
         return False, (
-            "GameSphere Companion Tool not found. Run install-flatpak.sh or install-linux.sh on the host."
+            "GabeSphere Companion Tool not found. Run install-flatpak.sh or install-linux.sh on the host."
         ), None
 
     full = cmd + args
@@ -428,7 +428,7 @@ def _session_gui_env() -> dict[str, str]:
 
 
 def _mic_peak_test(seconds: float = 3.0) -> dict:
-    """Record a short clip from the default (or GameSphere) mic and report peak level."""
+    """Record a short clip from the default (or GabeSphere) mic and report peak level."""
     import struct
     import tempfile
     import wave
@@ -464,7 +464,7 @@ def _mic_peak_test(seconds: float = 3.0) -> dict:
         return {"ok": False, "detail": f"Could not resolve mic source: {exc}"}
 
     preferred = os.environ.get("GAMESPHERE_PC_MIC_SOURCE", "gamesphere_mic")
-    # Try GameSphere Mic first (phone uplink), then the system default (DualSense / Jarvis).
+    # Try GabeSphere Mic first (phone uplink), then the system default (DualSense / Jarvis).
     candidates: list[str] = []
     for src in (preferred, default_src):
         if src and src in names and src not in candidates:
@@ -557,7 +557,7 @@ def _mic_peak_test(seconds: float = 3.0) -> dict:
     if peak_pct < 1.0:
         detail = (
             f"Peak {peak_pct}% — silent on {best_source}. "
-            "Speak into the pad/mic, or start a GameSphere voice session for gamesphere_mic."
+            "Speak into the pad/mic, or start a GabeSphere voice session for gamesphere_mic."
         )
         ok = False
     elif peak_pct < 5.0:
@@ -872,7 +872,7 @@ class Plugin:
 
     async def _main(self):
         decky.logger.info(
-            "GameSphere Companion Decky plugin loaded (user_home=%s, no systemd side effects on reload)",
+            "GabeSphere Companion Decky plugin loaded (user_home=%s, no systemd side effects on reload)",
             _USER_HOME,
         )
 

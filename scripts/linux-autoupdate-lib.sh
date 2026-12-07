@@ -7,7 +7,7 @@
 gs_update_service_body() {
   cat <<'EOF'
 [Unit]
-Description=GameSphere Companion Tool auto-update from GitHub Releases
+Description=GabeSphere Companion Tool auto-update from GitHub Releases
 After=network-online.target
 Wants=network-online.target
 
@@ -25,7 +25,7 @@ EOF
 gs_update_timer_body() {
   cat <<'EOF'
 [Unit]
-Description=Daily GameSphere Companion Tool update check
+Description=Daily GabeSphere Companion Tool update check
 
 [Timer]
 OnBootSec=5min
@@ -53,7 +53,7 @@ gs_write_git_path_wrapper() {
   mkdir -p "$(dirname "$bin_link")"
   cat >"$bin_link" <<EOF
 #!/usr/bin/env bash
-# GameSphere Companion Tool — git/Decky checkout.
+# GabeSphere Companion Tool — git/Decky checkout.
 # Lives in ~/.local/bin so leftover Flatpak exports cannot steal this command.
 set -euo pipefail
 export PATH="\$HOME/.local/bin:\${PATH}"
@@ -136,8 +136,8 @@ gs_enable_update_timer() {
 gs_host_bridge_unit_body() {
   cat <<'EOF'
 [Unit]
-Description=GameSphere Companion host daemon (TCP 47998)
-Documentation=https://github.com/trevlars/GameSphere-Companion-Tool/blob/main/docs/HOST_INTEGRATION.md
+Description=GabeSphere Companion host daemon (TCP 47998)
+Documentation=https://github.com/trevlars/GabeSphere-Companion-Tool/blob/main/docs/HOST_INTEGRATION.md
 After=network-online.target
 Wants=network-online.target
 
@@ -208,7 +208,7 @@ gs_install_linux_host_stack() {
   local fw_src="$install_dir/scripts/gamesphere-host-firewall.sh"
   local udev_rule="/etc/udev/rules.d/99-gamesphere-hide-steam-clones.rules"
   local bindir="$HOME/.local/bin"
-  local raw="https://raw.githubusercontent.com/trevlars/GameSphere-Companion-Tool/main"
+  local raw="https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/main"
   mkdir -p "$bindir"
   if [[ ! -f "$hide_src" ]]; then
     hide_src="$(mktemp)"

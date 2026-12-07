@@ -1,4 +1,4 @@
-"""ZeroTier detection + LAN guard for GameSphere Companion.
+"""ZeroTier detection + LAN guard for GabeSphere Companion.
 
 Reports zerotierHost for HOSTINFO/COOPSTATE. Ensures ZeroTier never owns the home
 LAN prefix (e.g. 10.0.5.0/24) — that breaks voice downlink and LAN discovery.

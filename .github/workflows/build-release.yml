@@ -128,14 +128,14 @@ jobs:
           TAG="${{ steps.tag.outputs.name }}"
           {
             echo "#!/usr/bin/env bash"
-            echo "# GameSphere Companion Tool ${TAG} — pinned release installer (advanced)"
+            echo "# GabeSphere Companion Tool ${TAG} — pinned release installer (advanced)"
             echo "export GAMESPHERE_IMPORT_REF=${TAG}"
             tail -n +2 scripts/install-linux.sh
           } > install-linux.sh
           chmod +x install-linux.sh
           {
             echo "#!/usr/bin/env bash"
-            echo "# GameSphere Companion Tool ${TAG} — Flatpak bundle installer"
+            echo "# GabeSphere Companion Tool ${TAG} — Flatpak bundle installer"
             echo "export GAMESPHERE_IMPORT_REF=${TAG}"
             tail -n +2 scripts/install-flatpak.sh
           } > install-flatpak.sh
@@ -210,7 +210,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: GameSphere Companion Tool ${{ steps.tag.outputs.name }}
+          name: GabeSphere Companion Tool ${{ steps.tag.outputs.name }}
           body_path: RELEASE-NOTES.md
           generate_release_notes: true
           make_latest: true

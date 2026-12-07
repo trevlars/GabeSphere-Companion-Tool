@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GameSphere Companion host daemon (JOINPIN, couch coop, WAN, voice, WANNAPLAY).
+# GabeSphere Companion host daemon (JOINPIN, couch coop, WAN, voice, WANNAPLAY).
 # Long-running. Never restarts Sunshine/Apollo. Invoked by systemd user unit.
 set -euo pipefail
 

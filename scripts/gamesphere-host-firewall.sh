@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Open GameSphere / Sunshine game ports on the host firewall. Never 47990.
+# Open GabeSphere / Sunshine game ports on the host firewall. Never 47990.
 # Companion still maps the same ports via UPnP/NAT-PMP for WAN; this is LAN + local filter.
 set -euo pipefail
 
 TCP_PORTS=(47984 47989 48010 47998)
 UDP_PORTS=(47998 47999 48000 48002 48010 48020)
 
-echo "==> GameSphere Companion — host firewall (never 47990)"
+echo "==> GabeSphere Companion — host firewall (never 47990)"
 
 if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
   for p in "${TCP_PORTS[@]}"; do
@@ -24,11 +24,11 @@ fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi "active"; then
   for p in "${TCP_PORTS[@]}"; do
-    sudo -n ufw allow "${p}/tcp" comment "GameSphere" 2>/dev/null || \
+    sudo -n ufw allow "${p}/tcp" comment "GabeSphere" 2>/dev/null || \
       ufw allow "${p}/tcp" 2>/dev/null || true
   done
   for p in "${UDP_PORTS[@]}"; do
-    sudo -n ufw allow "${p}/udp" comment "GameSphere" 2>/dev/null || \
+    sudo -n ufw allow "${p}/udp" comment "GabeSphere" 2>/dev/null || \
       ufw allow "${p}/udp" 2>/dev/null || true
   done
   echo "    ufw: game ports allowed (Sunshine web UI 47990 left closed)"

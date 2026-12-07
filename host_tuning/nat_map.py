@@ -689,7 +689,7 @@ def _soap_add(svc: Dict[str, str], internal_ip: str, port: int, proto: str, leas
         f"<NewInternalPort>{port}</NewInternalPort>"
         f"<NewInternalClient>{internal_ip}</NewInternalClient>"
         f"<NewEnabled>1</NewEnabled>"
-        f"<NewPortMappingDescription>GameSphere {port}/{proto}</NewPortMappingDescription>"
+        f"<NewPortMappingDescription>GabeSphere {port}/{proto}</NewPortMappingDescription>"
         f"<NewLeaseDuration>{int(lease)}</NewLeaseDuration>"
     )
     code, _ = _soap(svc, "AddPortMapping", body)
