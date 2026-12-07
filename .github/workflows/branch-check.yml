@@ -1,0 +1,73 @@
+# Temporary: build and test this branch on real Linux and Windows runners
+# before the release tag is pushed. Never merged to main.
+name: Branch check
+
+on:
+  push:
+    branches: ["asset-names"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Sync and test
+        run: |
+          uv sync
+          uv run main.py --version
+          uv run main.py --help > /dev/null
+          uv run python -m py_compile main.py host_tuning/*.py host_tuning_cli.py store_scanners.py store_covers.py platform_paths.py
+          uv run python -m unittest discover -s tests -p 'test_*.py'
+
+  linux-portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder libfuse2 squashfs-tools
+          flatpak --user remote-add --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build AppImage + Flatpak bundle
+        env:
+          GAMESPHERE_IMPORT_REF: v1.5.40
+          GAMESPHERE_VERSION: v1.5.40
+        run: |
+          chmod +x scripts/build-linux-portable.sh
+          bash scripts/build-linux-portable.sh
+          dist/gamesphere-import --version
+          test -f dist/GabeSphere-Companion-Tool-x86_64.AppImage
+          test -f dist/GabeSphere-Companion-Tool.flatpak
+          ls -la dist
+      - name: Run the AppImage
+        run: |
+          chmod +x dist/GabeSphere-Companion-Tool-x86_64.AppImage
+          dist/GabeSphere-Companion-Tool-x86_64.AppImage --version
+      - name: Install the Flatpak bundle and read its identity
+        continue-on-error: true
+        run: |
+          flatpak install --user -y dist/GabeSphere-Companion-Tool.flatpak
+          flatpak info --user io.github.trevlars.GamesphereImportTool
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Build Windows .exe
+        run: |
+          uv sync --extra build
+          uv run build_exe.py
+          test -f dist/GabeSphereCompanionTool.exe
+          dir dist
+      - name: Check process handling on Windows
+        run: uv run python -m unittest discover -s tests -p "test_windows_processes.py" -v
+      - name: Cross-platform name tests on Windows
+        continue-on-error: true
+        run: uv run python -m unittest discover -s tests -p "test_download_names.py" -v
