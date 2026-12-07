@@ -10,11 +10,14 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 - **Download files carry the GabeSphere name.** The Windows app is `GabeSphereCompanionTool.exe`, the AppImage is `GabeSphere-Companion-Tool-x86_64.AppImage`, and the Flatpak bundle is `GabeSphere-Companion-Tool.flatpak`. `install-linux.sh` and `install-flatpak.sh` keep their names.
 - **A release attaches five files instead of eleven.** The Flatpak installer reads its helper scripts and systemd units from the tagged source, so they are no longer attached as loose files.
 - **Names on an installed PC are unchanged**: the `gamesphere-import` command, the `gamesphere-*` services and scripts, `GAMESPHERE_*` settings, config and log folders, and the Flatpak app ID.
-- **Launching the renamed Windows app stops a host daemon left running by an older copy**, so the new one starts in its place instead of waiting for the next sign-in.
 - **A Windows update stops every running copy first**, whatever file name it was saved under, so a daemon from another copy cannot keep the file locked during the swap.
+- **The Windows mic feeder's sign-in entry follows the copy you run**, as the host daemon's already did. A copy saved under a new name or in another folder no longer leaves the feeder starting from the old file.
+
+### Fixed
+- **Windows: the tool could not tell that its host daemon was already running.** The check it used always fails on Windows, so each time the app opened it started the daemon again beside the one already running, and removing the daemon's autostart left the daemon itself running. The tool now reads the Windows process list.
 
 ### Coming from 1.5.39 or earlier
-- **Windows:** older copies look for the previous file name and cannot update themselves to this release. Download `GabeSphereCompanionTool.exe` into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. The old `.exe` can then be deleted.
+- **Windows:** older copies look for the previous file name and cannot update themselves to this release. Download `GabeSphereCompanionTool.exe` into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. The daemon from the old copy keeps running until that restart; afterwards the old `.exe` can be deleted.
 - **Flatpak:** run the Flatpak install command once. It replaces the app in place and refreshes the update timer, which looked for the previous bundle name.
 - **Shell installer and AppImage:** these update on their own. An AppImage keeps the file name it was saved under.
 

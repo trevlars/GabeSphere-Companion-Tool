@@ -281,7 +281,7 @@ Disable the Linux timer: `systemctl --user disable --now gamesphere-import-updat
 
 The download files took new names in 1.5.40 (`GabeSphereCompanionTool.exe`, `GabeSphere-Companion-Tool-x86_64.AppImage`, `GabeSphere-Companion-Tool.flatpak`), so two kinds of older install cannot update themselves to it:
 
-- **Windows:** the older app offers the update and then reports that the installer is not attached. Download `GabeSphereCompanionTool.exe` from [Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. After the restart the old `.exe` can be deleted. Imported games are untouched.
+- **Windows:** the older app offers the update and then reports that the installer is not attached. Download `GabeSphereCompanionTool.exe` from [Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. Running it points the sign-in entries (host daemon, and the mic feeder if you set it up) at the new file; the daemon from the old copy keeps running until the restart. After the restart the old `.exe` can be deleted. Imported games are untouched.
 - **Flatpak:** run the [Flatpak install command](#flatpak-recommended) once. It replaces the app in place and refreshes the update timer.
 
 Shell-installer and AppImage installs update on their own. An AppImage keeps the file name it was saved under.

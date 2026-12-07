@@ -71,9 +71,8 @@ jobs:
       - name: Cross-platform name tests on Windows
         continue-on-error: true
         run: uv run python -m unittest discover -s tests -p "test_download_names.py" -v
-      - name: Daemon life cycle with the real exes (v1.5.39 as released, and this build)
-        if: ${{ always() }}
-        continue-on-error: true
+      - name: Fetch the v1.5.39 exe for comparison
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -81,4 +80,28 @@ jobs:
           New-Item -ItemType Directory -Force $tool | Out-Null
           Copy-Item dist/GabeSphereCompanionTool.exe $tool
           Invoke-WebRequest -Uri 'https://github.com/trevlars/GabeSphere-Companion-Tool/releases/download/v1.5.39/GamesphereImportTool.exe' -OutFile (Join-Path $tool 'GamesphereImportTool.exe')
-          ./.github/branch-check/daemon-lifecycle.ps1 -NewExe (Join-Path $tool 'GabeSphereCompanionTool.exe') -OldExe (Join-Path $tool 'GamesphereImportTool.exe')
+          Get-ChildItem $tool | Format-Table Name, Length
+      - name: "Real exe: this build, opened three times, then uninstalled"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 9
+        shell: pwsh
+        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase new -NewExe (Join-Path $env:RUNNER_TEMP 'tool/GabeSphereCompanionTool.exe') -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe')
+      - name: "Real exe: coming from v1.5.39"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 9
+        shell: pwsh
+        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase upgrade -NewExe (Join-Path $env:RUNNER_TEMP 'tool/GabeSphereCompanionTool.exe') -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe')
+      - name: "Real exe: in-app update helper"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 7
+        shell: pwsh
+        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase update -NewExe (Join-Path $env:RUNNER_TEMP 'tool/GabeSphereCompanionTool.exe') -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe')
+      - name: "Real exe: v1.5.39 as released, opened three times, then uninstalled"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 9
+        shell: pwsh
+        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase old -NewExe (Join-Path $env:RUNNER_TEMP 'tool/GabeSphereCompanionTool.exe') -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe')

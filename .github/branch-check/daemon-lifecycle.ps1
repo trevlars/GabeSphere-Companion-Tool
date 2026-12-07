@@ -2,7 +2,8 @@
 # and print what is running and what starts at sign-in after every step.
 param(
   [Parameter(Mandatory = $true)][string]$NewExe,
-  [Parameter(Mandatory = $true)][string]$OldExe
+  [Parameter(Mandatory = $true)][string]$OldExe,
+  [Parameter(Mandatory = $true)][ValidateSet('new', 'upgrade', 'update', 'old')][string]$Phase
 )
 $ErrorActionPreference = 'Continue'
 $TaskName = 'GameSphereHostBridge'
@@ -11,6 +12,8 @@ $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $PidFile = Join-Path $env:LOCALAPPDATA 'GameSphere\host-bridge.pid'
 $Images = @('GabeSphereCompanionTool.exe', 'GamesphereImportTool.exe')
 $script:Checks = @()
+
+function Say([string]$text) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $text) }
 
 function Get-ToolProcs {
   @(Get-CimInstance Win32_Process | Where-Object { $Images -contains $_.Name })
@@ -47,47 +50,62 @@ function Show-State([string]$label) {
   }
   $listeners = @(Get-NetTCPConnection -LocalPort 47998 -State Listen -ErrorAction SilentlyContinue |
       ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)
-  Write-Host ("STATE [{0}]" -f $label)
-  Write-Host ("   daemons: {0} ({1})" -f $d.Count, $byImage)
-  Write-Host ("   pid file: {0} -> {1}; processes listening on TCP 47998: {2}" -f $pidTxt, $pidOwner, $listeners.Count)
-  Write-Host ("   sign-in Run entry: {0}" -f (Get-RunValue $TaskName))
-  Write-Host ("   sign-in task runs: {0}" -f (Get-TaskCommand))
-  Write-Host ("   mic feeder Run entry: {0}" -f (Get-RunValue $FeederName))
+  Say ("STATE [{0}]" -f $label)
+  Write-Host ("         daemons: {0} ({1}); all tool processes: {2}" -f $d.Count, $byImage, @(Get-ToolProcs).Count)
+  Write-Host ("         pid file: {0} -> {1}; processes listening on TCP 47998: {2}" -f $pidTxt, $pidOwner, $listeners.Count)
+  Write-Host ("         sign-in Run entry: {0}" -f (Get-RunValue $TaskName))
+  Write-Host ("         sign-in task runs: {0}" -f (Get-TaskCommand))
+  Write-Host ("         mic feeder Run entry: {0}" -f (Get-RunValue $FeederName))
   return $d
 }
 
-function Invoke-Tool([string]$exe, [string]$arg, [int]$timeoutSec = 300) {
+# Wait until the number of daemons has stopped changing (or the time is up).
+function Wait-Settled([int]$maxSec = 45) {
+  $deadline = (Get-Date).AddSeconds($maxSec); $last = -1; $same = 0
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 3
+    $n = @(Get-Daemons).Count
+    if ($n -eq $last) { $same++ } else { $same = 0 }
+    $last = $n
+    if ($same -ge 3) { break }
+  }
+}
+
+function Invoke-Tool([string]$exe, [string]$arg, [int]$timeoutSec = 120) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $p = Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
   $null = $p.Handle
   if (-not $p.WaitForExit($timeoutSec * 1000)) {
-    Write-Host ("RAN   {0} {1} -> still running after {2}s" -f (Split-Path $exe -Leaf), $arg, $timeoutSec)
+    Say ("RAN   {0} {1} -> STILL RUNNING after {2}s; its processes:" -f (Split-Path $exe -Leaf), $arg, $timeoutSec)
+    Get-ToolProcs | ForEach-Object { Write-Host ("         pid {0} parent {1}: {2}" -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine) }
+    Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host ("         window: [{0}] {1}" -f $_.ProcessName, $_.MainWindowTitle) }
+    Get-ToolProcs | Where-Object { $_.CommandLine -notmatch '--host-daemon(\s|"|$)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     return
   }
-  Write-Host ("RAN   {0} {1} -> exit {2} in {3:n1}s" -f (Split-Path $exe -Leaf), $arg, $p.ExitCode, $sw.Elapsed.TotalSeconds)
+  Say ("RAN   {0} {1} -> exit {2} in {3:n1}s" -f (Split-Path $exe -Leaf), $arg, $p.ExitCode, $sw.Elapsed.TotalSeconds)
 }
 
 function Show-Status([string]$exe) {
   $out = Join-Path $env:RUNNER_TEMP ("status-" + [guid]::NewGuid().ToString('N') + ".txt")
   $p = Start-Process -FilePath $exe -ArgumentList '--host-daemon-status' -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
   $null = $p.Handle
-  $null = $p.WaitForExit(120000)
+  if (-not $p.WaitForExit(60000)) { Say "STATUS: no answer in 60s"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return $null }
   $txt = if (Test-Path $out) { [string](Get-Content $out -Raw) } else { '' }
-  if ($txt.Trim()) {
+  if ($txt -and $txt.Trim()) {
     try {
       $j = $txt | ConvertFrom-Json
-      Write-Host ("STATUS {0} says: running={1} alive={2} pid={3} task_installed={4}" -f (Split-Path $exe -Leaf), $j.running, $j.alive, $j.pid, $j.task_installed)
+      Say ("STATUS {0} says: running={1} alive={2} pid={3} task_installed={4}" -f (Split-Path $exe -Leaf), $j.running, $j.alive, $j.pid, $j.task_installed)
       return $j
-    } catch { Write-Host "STATUS raw: $txt" }
+    } catch { Say "STATUS raw: $txt" }
   } else {
-    Write-Host ("STATUS {0}: no output captured (windowed exe)" -f (Split-Path $exe -Leaf))
+    Say ("STATUS {0}: no output captured (windowed exe)" -f (Split-Path $exe -Leaf))
   }
   return $null
 }
 
 function Check([string]$what, [bool]$ok) {
   $line = ("CHECK {0}: {1}" -f $(if ($ok) { 'ok    ' } else { 'FAILED' }), $what)
-  Write-Host $line
+  Say $line
   $script:Checks += $line
 }
 
@@ -108,108 +126,112 @@ function Start-RunEntry {
   $run = Get-RunValue $TaskName
   if ($run -match '^\s*"([^"]+)"\s*(.*)$') { $exe = $Matches[1]; $rest = $Matches[2] }
   elseif ($run -match '^\s*(\S+)\s*(.*)$') { $exe = $Matches[1]; $rest = $Matches[2] }
-  else { Write-Host "no Run entry to start"; return }
-  Write-Host ("sign-in would start: {0} {1}" -f $exe, $rest)
+  else { Say "no Run entry to start"; return }
+  Say ("sign-in would start: {0} {1}" -f $exe, $rest)
   Start-Process -FilePath $exe -ArgumentList $rest -WindowStyle Hidden
 }
 
-Write-Host "new exe: $NewExe ($((Get-Item $NewExe).Length) bytes)"
-Write-Host "old exe: $OldExe ($((Get-Item $OldExe).Length) bytes)"
-Write-Host "session: $((Get-Process -Id $PID).SessionId), user: $env:USERNAME"
+function Open-ThreeTimes([string]$exe, [string]$label) {
+  $counts = @()
+  foreach ($i in 1..3) {
+    Invoke-Tool $exe '--host-daemon-install'
+    Wait-Settled
+    $counts += @(Show-State "$label after opening #$i").Count
+  }
+  return $counts
+}
 
-Write-Host "`n===== 1. v1.5.39 as released ====="
+Say "phase: $Phase; session $((Get-Process -Id $PID).SessionId); user $env:USERNAME; interactive: $([Environment]::UserInteractive)"
 Reset-All
-$null = Show-State 'clean'
-$counts = @()
-foreach ($i in 1..3) {
+
+if ($Phase -eq 'new') {
+  Say "===== this build: open three times, status, uninstall ====="
+  $null = Show-State 'clean'
+  $counts = Open-ThreeTimes $NewExe 'this build'
+  $status = Show-Status $NewExe
+  Check 'a daemon is running after the first opening' ($counts[0] -ge 1)
+  Check 'opening the app again starts no further daemon' ($counts[1] -eq $counts[0] -and $counts[2] -eq $counts[0])
+  if ($status) { Check 'status reports the daemon as running' ([bool]$status.running) }
+  $before = $counts[2]
+  Invoke-Tool $NewExe '--host-daemon-uninstall'
+  Start-Sleep -Seconds 6
+  $after = @(Show-State 'this build after uninstall').Count
+  Check 'uninstall stops the recorded daemon' ($after -lt $before)
+  Check 'uninstall removes the sign-in entries' ((Get-RunValue $TaskName) -eq '(none)' -and (Get-TaskCommand) -eq '(no task)')
+  Say ("SUMMARY this build: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $after)
+}
+
+if ($Phase -eq 'old') {
+  Say "===== v1.5.39 as released: open three times, status, uninstall ====="
+  $counts = Open-ThreeTimes $OldExe '1.5.39'
+  $null = Show-Status $OldExe
+  Invoke-Tool $OldExe '--host-daemon-uninstall'
+  Start-Sleep -Seconds 6
+  $after = @(Show-State '1.5.39 after uninstall').Count
+  Say ("SUMMARY 1.5.39: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $after)
+}
+
+if ($Phase -eq 'upgrade') {
+  Say "===== coming from 1.5.39: new exe saved next to the old one ====="
   Invoke-Tool $OldExe '--host-daemon-install'
-  Start-Sleep -Seconds 15
-  $counts += @(Show-State "1.5.39 after opening #$i").Count
-}
-$oldStatus = Show-Status $OldExe
-Invoke-Tool $OldExe '--host-daemon-uninstall'
-Start-Sleep -Seconds 6
-$oldAfterUninstall = @(Show-State '1.5.39 after uninstall').Count
-Write-Host ("SUMMARY 1.5.39: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $oldAfterUninstall)
-
-Write-Host "`n===== 2. this build ====="
-Reset-All
-$counts = @()
-foreach ($i in 1..3) {
+  Wait-Settled
+  Set-ItemProperty -Path $RunKey -Name $FeederName -Value ("{0} --vban-feeder" -f $OldExe)
+  $null = Show-State '1.5.39 set up, mic feeder entry present'
   Invoke-Tool $NewExe '--host-daemon-install'
-  Start-Sleep -Seconds 15
-  $counts += @(Show-State "this build after opening #$i").Count
+  Wait-Settled
+  $mixed = @(Show-State 'new exe opened once')
+  Check 'sign-in Run entry now starts the new exe' ((Get-RunValue $TaskName) -like '*GabeSphereCompanionTool.exe*')
+  Check 'sign-in task now starts the new exe' ((Get-TaskCommand) -like '*GabeSphereCompanionTool.exe*')
+  Check 'mic feeder entry now starts the new exe' ((Get-RunValue $FeederName) -like '*GabeSphereCompanionTool.exe*--vban-feeder')
+  Check 'the 1.5.39 daemon is left running until the restart' (@($mixed | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -ge 1)
+  Check 'no daemon was started from the new exe before the restart' (@($mixed | Where-Object { $_.Name -eq 'GabeSphereCompanionTool.exe' }).Count -eq 0)
+  $null = Show-Status $NewExe
+  Say "-- a restart: everything stops, then sign-in starts the Run entry and the task --"
+  Stop-Everything
+  $null = Show-State 'everything stopped (PID file is stale now)'
+  Start-RunEntry
+  & schtasks.exe /Run /TN $TaskName
+  Wait-Settled
+  $afterRestart = @(Show-State 'after the sign-in entries ran')
+  Check 'after a restart a daemon from the new exe is running' (@($afterRestart | Where-Object { $_.Name -eq 'GabeSphereCompanionTool.exe' }).Count -ge 1)
+  Check 'after a restart nothing runs from the old exe' (@(Get-ToolProcs | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -eq 0)
+  $n1 = $afterRestart.Count
+  Invoke-Tool $NewExe '--host-daemon-install'
+  Wait-Settled 20
+  $n2 = @(Show-State 'new app opened after the restart').Count
+  Check 'opening the app after the restart starts no further daemon' ($n2 -eq $n1)
+  $copy = "$OldExe.deleted-test"
+  Copy-Item $OldExe $copy
+  Remove-Item $OldExe -Force -ErrorAction SilentlyContinue
+  Check 'the old exe can be deleted after the restart' (-not (Test-Path $OldExe))
+  Move-Item $copy $OldExe -Force
 }
-$newStatus = Show-Status $NewExe
-Check 'a daemon is running after the first opening' ($counts[0] -ge 1)
-Check 'opening the app again starts no further daemon' ($counts[1] -eq $counts[0] -and $counts[2] -eq $counts[0])
-if ($newStatus) { Check 'status reports the daemon as running' ([bool]$newStatus.running) }
-$before = $counts[2]
-Invoke-Tool $NewExe '--host-daemon-uninstall'
-Start-Sleep -Seconds 6
-$after = @(Show-State 'this build after uninstall').Count
-Check 'uninstall stops the recorded daemon' ($after -lt $before)
-Check 'uninstall removes the sign-in entries' ((Get-RunValue $TaskName) -eq '(none)' -and (Get-TaskCommand) -eq '(no task)')
-Write-Host ("SUMMARY this build: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $after)
 
-Write-Host "`n===== 3. coming from 1.5.39: new exe saved next to the old one ====="
-Reset-All
-Invoke-Tool $OldExe '--host-daemon-install'
-Start-Sleep -Seconds 15
-Set-ItemProperty -Path $RunKey -Name $FeederName -Value ("{0} --vban-feeder" -f $OldExe)
-$oldDaemons = @(Show-State '1.5.39 set up, mic feeder entry present').Count
-Invoke-Tool $NewExe '--host-daemon-install'
-Start-Sleep -Seconds 15
-$mixed = @(Show-State 'new exe opened once')
-Check 'sign-in Run entry now starts the new exe' ((Get-RunValue $TaskName) -like '*GabeSphereCompanionTool.exe*')
-Check 'sign-in task now starts the new exe' ((Get-TaskCommand) -like '*GabeSphereCompanionTool.exe*')
-Check 'mic feeder entry now starts the new exe' ((Get-RunValue $FeederName) -like '*GabeSphereCompanionTool.exe*--vban-feeder')
-Check 'the 1.5.39 daemon is left running until the restart' (@($mixed | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -ge 1)
-Invoke-Tool $NewExe '--host-daemon-install'
-Start-Sleep -Seconds 10
-$null = Show-State 'new exe opened twice'
-$null = Show-Status $NewExe
-Write-Host "-- a restart: everything stops, then sign-in starts the Run entry and the task --"
-Stop-Everything
-$null = Show-State 'everything stopped (PID file is stale now)'
-Start-RunEntry
-& schtasks.exe /Run /TN $TaskName
-Start-Sleep -Seconds 20
-$afterRestart = @(Show-State 'after the sign-in entries ran')
-Check 'after a restart a daemon from the new exe is running' (@($afterRestart | Where-Object { $_.Name -eq 'GabeSphereCompanionTool.exe' }).Count -ge 1)
-Check 'after a restart nothing runs from the old exe' (@(Get-ToolProcs | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -eq 0)
-$n1 = $afterRestart.Count
-Invoke-Tool $NewExe '--host-daemon-install'
-Start-Sleep -Seconds 10
-$n2 = @(Show-State 'new app opened after the restart').Count
-Check 'opening the app after the restart starts no further daemon' ($n2 -eq $n1)
-Remove-Item $OldExe -Force -ErrorAction SilentlyContinue
-Check 'the old exe can be deleted after the restart' (-not (Test-Path $OldExe))
+if ($Phase -eq 'update') {
+  Say "===== in-app update of this build (the helper script) ====="
+  Invoke-Tool $NewExe '--host-daemon-install'
+  Wait-Settled
+  $null = Show-State 'before the update'
+  $incoming = Join-Path $env:RUNNER_TEMP 'incoming'
+  New-Item -ItemType Directory -Force $incoming | Out-Null
+  $src = Join-Path $incoming 'GabeSphereCompanionTool.exe'
+  Copy-Item $NewExe $src
+  $marker = [byte[]](0) + [Text.Encoding]::ASCII.GetBytes('NEXT-BUILD')
+  $fs = [IO.File]::Open($src, 'Append'); $fs.Write($marker, 0, $marker.Length); $fs.Close()
+  $wanted = (Get-FileHash $src -Algorithm SHA256).Hash
+  $owner = Start-Process cmd.exe -ArgumentList '/c', 'exit 0' -PassThru -WindowStyle Hidden
+  $owner.WaitForExit()
+  $ps1 = Join-Path $incoming 'apply-update.ps1'
+  uv run python .github/branch-check/write_update_script.py $NewExe $src $owner.Id $ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File $ps1
+  Say "helper exit code: $LASTEXITCODE"
+  Wait-Settled
+  $afterUpdate = @(Show-State 'after the update helper')
+  Check 'the exe was replaced while its daemon had it open' ((Get-FileHash $NewExe -Algorithm SHA256).Hash -eq $wanted)
+  Check 'the helper started the daemon again' ($afterUpdate.Count -ge 1)
+  Check 'the downloaded copy was cleaned up' (-not (Test-Path $src))
+}
 
-Write-Host "`n===== 4. in-app update of this build (the helper script) ====="
 Reset-All
-Invoke-Tool $NewExe '--host-daemon-install'
-Start-Sleep -Seconds 15
-$null = Show-State 'before the update'
-$incoming = Join-Path $env:RUNNER_TEMP 'incoming'
-New-Item -ItemType Directory -Force $incoming | Out-Null
-$src = Join-Path $incoming 'GabeSphereCompanionTool.exe'
-Copy-Item $NewExe $src
-$marker = [byte[]](0) + [Text.Encoding]::ASCII.GetBytes('NEXT-BUILD')
-$fs = [IO.File]::Open($src, 'Append'); $fs.Write($marker, 0, $marker.Length); $fs.Close()
-$wanted = (Get-FileHash $src -Algorithm SHA256).Hash
-$owner = Start-Process cmd.exe -ArgumentList '/c', 'exit 0' -PassThru -WindowStyle Hidden
-$owner.WaitForExit()
-$ps1 = Join-Path $incoming 'apply-update.ps1'
-uv run python .github/branch-check/write_update_script.py $NewExe $src $owner.Id $ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File $ps1
-Write-Host "helper exit code: $LASTEXITCODE"
-Start-Sleep -Seconds 15
-$afterUpdate = @(Show-State 'after the update helper')
-Check 'the running exe was replaced while its daemon held it open' ((Get-FileHash $NewExe -Algorithm SHA256).Hash -eq $wanted)
-Check 'the helper started the daemon again' ($afterUpdate.Count -ge 1)
-Check 'the downloaded copy was cleaned up' (-not (Test-Path $src))
-Reset-All
-
-Write-Host "`n===== checks ====="
+Say "===== checks ($Phase) ====="
 $script:Checks | ForEach-Object { Write-Host $_ }
