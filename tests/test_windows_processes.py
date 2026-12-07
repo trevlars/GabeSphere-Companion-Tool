@@ -218,5 +218,33 @@ class RealWindowsProcessTests(unittest.TestCase):
         self.assertIsNone(bystander.poll(), "a process that is not the Companion was stopped")
 
 
+class WindowsLivenessTests(unittest.TestCase):
+    """Runs everywhere: on Windows a liveness check must never signal the process."""
+
+    ROW = '"gabespherecompaniontool.exe","4242","console","1","41,220 k"'
+
+    def _alive(self, row):
+        forbidden = AssertionError("os.kill is not a liveness probe on Windows")
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            hd.os, "kill", side_effect=forbidden
+        ), mock.patch.object(hd, "_windows_tasklist_row", lambda _pid: row), mock.patch.object(
+            hd, "daemon_command", lambda: [r"C:\Tools\GabeSphereCompanionTool.exe", "--host-daemon"]
+        ):
+            return hd._pid_alive(4242)  # noqa: SLF001
+
+    def test_running_daemon_is_alive(self):
+        self.assertTrue(self._alive(self.ROW))
+
+    def test_missing_process_is_not_alive(self):
+        self.assertFalse(self._alive(""))
+
+    def test_unrelated_process_on_a_recycled_pid_is_not_alive(self):
+        self.assertFalse(self._alive('"notepad.exe","4242","console","1","9,000 k"'))
+
+    def test_unknown_counts_as_alive(self):
+        # tasklist could not be run: assume alive rather than thrash autostart.
+        self.assertTrue(self._alive(None))
+
+
 if __name__ == "__main__":
     unittest.main()

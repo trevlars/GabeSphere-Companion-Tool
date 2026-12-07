@@ -101,12 +101,14 @@ def _read_pid() -> Optional[int]:
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    if sys.platform == "win32":
+        # Signal 0 is not a liveness probe on Windows; there it is CTRL_C_EVENT.
+        # tasklist answers the question without touching the process.
+        return _windows_pid_is_ours(pid)
     try:
         os.kill(pid, 0)
     except OSError:
         return False
-    if sys.platform == "win32":
-        return _windows_pid_is_ours(pid)
     try:
         with open(f"/proc/{pid}/cmdline", "r", encoding="utf-8", errors="ignore") as fh:
             cmdline = fh.read()
