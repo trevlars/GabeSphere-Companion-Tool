@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ntpath
 import os
 import signal
 import subprocess
@@ -25,6 +26,11 @@ TASK_NAME = "GameSphereHostBridge"
 RUN_VALUE_NAME = "GameSphereHostBridge"
 LAUNCH_LABEL = "io.github.trevlars.gamesphere-host-bridge"
 FLATPAK_ID = "io.github.trevlars.GamesphereImportTool"
+
+# Windows download names: current, then those used before 1.5.40. Kept in step
+# with gs_version by tests; repeated here so this module loads on its own.
+WINDOWS_EXE_NAME = "GabeSphereCompanionTool.exe"
+WINDOWS_EXE_LEGACY_NAMES = ("GamesphereImportTool.exe",)
 
 # Process names we must never taskkill / systemctl restart from this module.
 SUNSHINE_NAMES = (
@@ -119,6 +125,16 @@ def _windows_pid_is_ours(pid: int) -> bool:
     ``is_running()`` true for an unrelated process — leaving the bridge down
     while autostart repair was skipped.
     """
+    row = _windows_tasklist_row(pid)
+    if row is None:
+        return True  # cannot verify — assume alive rather than thrash autostart
+    if not row:
+        return False
+    return _windows_image_is_ours(row)
+
+
+def _windows_tasklist_row(pid: int) -> Optional[str]:
+    """Lower-cased ``tasklist`` row for ``pid``: '' if no such process, None if unknown."""
     try:
         from host_tuning.win_subprocess import run_hidden
 
@@ -129,13 +145,47 @@ def _windows_pid_is_ours(pid: int) -> bool:
             timeout=10,
         )
     except Exception:
-        return True  # cannot verify — assume alive rather than thrash autostart
+        return None
     out = (listed.stdout or "").strip().lower()
     if not out or "no tasks" in out:
-        return False
-    expected = os.path.basename(daemon_command()[0]).lower()
-    # Source checkouts run python.exe; frozen builds run our own exe.
-    return expected in out or "python" in out
+        return ""
+    return out
+
+
+def _windows_image_is_ours(tasklist_row: str) -> bool:
+    """Is this ``tasklist`` row a Companion process?
+
+    Source checkouts run python.exe. Frozen builds run our own exe, under
+    whatever name this copy has, the current download name, or the name used
+    before 1.5.40 — a daemon started by an earlier download is still ours.
+    """
+    row = (tasklist_row or "").lower()
+    if "python" in row:
+        return True
+    names = [ntpath.basename(daemon_command()[0]), WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES]
+    return any(name.lower() in row for name in names if name)
+
+
+def _windows_legacy_daemon_pid() -> Optional[int]:
+    """PID of a daemon still running from a download made before 1.5.40, if any.
+
+    Those copies cannot update themselves to the renamed file, so the new exe is
+    a second file next to the old one. Without this the old daemon would stay in
+    charge until the next sign-in.
+    """
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return None
+    ours = ntpath.basename(daemon_command()[0]).lower()
+    legacy = [name.lower() for name in WINDOWS_EXE_LEGACY_NAMES if name.lower() != ours]
+    if not legacy:
+        return None
+    pid = _read_pid()
+    if not pid or pid == os.getpid():
+        return None
+    row = _windows_tasklist_row(pid)
+    if not row or ours in row:
+        return None
+    return pid if any(name in row for name in legacy) else None
 
 
 def argv_touches_sunshine(argv: Sequence[str]) -> bool:
@@ -544,8 +594,16 @@ def install_windows() -> Dict[str, Any]:
             "ok": False,
             "error": "host_daemon_exe_missing",
             "exe": exe,
-            "hint": "Reinstall GamesphereImportTool.exe or run --host-daemon-uninstall to stop broken autostart.",
+            "hint": f"Reinstall {WINDOWS_EXE_NAME} or run --host-daemon-uninstall to stop broken autostart.",
         }
+    try:
+        legacy_pid = _windows_legacy_daemon_pid()
+        if legacy_pid:
+            logging.info("Taking over from the daemon of an earlier download (pid %s)", legacy_pid)
+            stop_daemon_process()
+            time.sleep(0.4)
+    except Exception:
+        logging.debug("earlier-download daemon check skipped", exc_info=True)
     # Skip re-registering only when the task is present *and* still points at
     # this exe, so an updated/moved install repairs its own autostart.
     if _windows_task_points_at(exe) and is_running():

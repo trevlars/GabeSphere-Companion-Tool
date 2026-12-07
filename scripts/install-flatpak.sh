@@ -21,13 +21,16 @@ else
   BASE="https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download"
   RAW="https://raw.githubusercontent.com/trevlars/GabeSphere-Companion-Tool/main"
 fi
-BUNDLE="${TMPDIR:-/tmp}/io.github.trevlars.GamesphereImportTool.flatpak"
+BUNDLE_NAME="GabeSphere-Companion-Tool.flatpak"
+BUNDLE="${TMPDIR:-/tmp}/${BUNDLE_NAME}"
 LIB_TMP="$(mktemp)"
 cleanup() { rm -f "$LIB_TMP"; }
 trap cleanup EXIT
 
 echo "==> GabeSphere Companion Tool (${TAG:-latest}) — Flatpak install"
-curl -fsSL "${BASE}/io.github.trevlars.GamesphereImportTool.flatpak" -o "${BUNDLE}"
+# Releases before 1.5.40 carry the bundle under its earlier file name.
+curl -fsSL "${BASE}/${BUNDLE_NAME}" -o "${BUNDLE}" 2>/dev/null \
+  || curl -fsSL "${BASE}/io.github.trevlars.GamesphereImportTool.flatpak" -o "${BUNDLE}"
 flatpak install --user -y "${BUNDLE}" </dev/null
 rm -f "${BUNDLE}"
 
@@ -37,14 +40,14 @@ flatpak run io.github.trevlars.GamesphereImportTool --auto-config </dev/null || 
 UPDATE_BIN="${GAMESPHERE_UPDATE_BIN:-$HOME/.local/bin/gamesphere-import-update.sh}"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$(dirname "$UPDATE_BIN")" "$UNIT_DIR"
-if curl -fsSL "${BASE}/gamesphere-import-update.sh" -o "$UPDATE_BIN" 2>/dev/null \
-  || curl -fsSL "${RAW}/scripts/gamesphere-import-update.sh" -o "$UPDATE_BIN"; then
+# Helper scripts and units come from the tagged source; since 1.5.40 they are
+# no longer attached to the release as loose files.
+if curl -fsSL "${RAW}/scripts/gamesphere-import-update.sh" -o "$UPDATE_BIN"; then
   chmod +x "$UPDATE_BIN"
 fi
 
-# Shared linger/timer helpers — release asset, then git raw, then embedded fallback.
-if curl -fsSL "${BASE}/linux-autoupdate-lib.sh" -o "$LIB_TMP" 2>/dev/null \
-  || curl -fsSL "${RAW}/scripts/linux-autoupdate-lib.sh" -o "$LIB_TMP"; then
+# Shared linger/timer helpers — tagged source, then embedded fallback.
+if curl -fsSL "${RAW}/scripts/linux-autoupdate-lib.sh" -o "$LIB_TMP"; then
   # shellcheck disable=SC1090
   source "$LIB_TMP"
 else
@@ -133,13 +136,7 @@ EOF
   }
 fi
 
-if curl -fsSL "${BASE}/gamesphere-import-update.service" \
-     -o "$UNIT_DIR/gamesphere-import-update.service" 2>/dev/null \
-  && curl -fsSL "${BASE}/gamesphere-import-update.timer" \
-     -o "$UNIT_DIR/gamesphere-import-update.timer" 2>/dev/null; then
-  chmod 644 "$UNIT_DIR/gamesphere-import-update.service" \
-    "$UNIT_DIR/gamesphere-import-update.timer"
-elif curl -fsSL "${RAW}/scripts/systemd/gamesphere-import-update.service" \
+if curl -fsSL "${RAW}/scripts/systemd/gamesphere-import-update.service" \
        -o "$UNIT_DIR/gamesphere-import-update.service" 2>/dev/null \
   && curl -fsSL "${RAW}/scripts/systemd/gamesphere-import-update.timer" \
      -o "$UNIT_DIR/gamesphere-import-update.timer" 2>/dev/null; then
@@ -156,13 +153,10 @@ if command -v gs_enable_host_bridge >/dev/null 2>&1; then
 else
   WRAPPER="${GAMESPHERE_HOST_BRIDGE_BIN:-$HOME/.local/bin/gamesphere-host-bridge}"
   mkdir -p "$(dirname "$WRAPPER")" "$UNIT_DIR"
-  if curl -fsSL "${BASE}/gamesphere-host-bridge.sh" -o "$WRAPPER" 2>/dev/null \
-    || curl -fsSL "${RAW}/scripts/gamesphere-host-bridge.sh" -o "$WRAPPER"; then
+  if curl -fsSL "${RAW}/scripts/gamesphere-host-bridge.sh" -o "$WRAPPER"; then
     chmod +x "$WRAPPER"
   fi
-  if curl -fsSL "${BASE}/gamesphere-host-bridge.service" \
-       -o "$UNIT_DIR/gamesphere-host-bridge.service" 2>/dev/null \
-    || curl -fsSL "${RAW}/scripts/systemd/gamesphere-host-bridge.service" \
+  if curl -fsSL "${RAW}/scripts/systemd/gamesphere-host-bridge.service" \
        -o "$UNIT_DIR/gamesphere-host-bridge.service" 2>/dev/null; then
     chmod 644 "$UNIT_DIR/gamesphere-host-bridge.service"
   fi

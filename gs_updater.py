@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ntpath
 import os
 import shutil
 import subprocess
@@ -15,18 +16,22 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from gs_version import (
+    APPIMAGE_LEGACY_NAMES,
+    APPIMAGE_RELEASE_NAME,
+    FLATPAK_BUNDLE_LEGACY_NAME,
+    FLATPAK_BUNDLE_NAME,
     GITHUB_LATEST_API,
     GITHUB_OWNER,
     GITHUB_RELEASES_API,
     GITHUB_RELEASES_PAGE,
     GITHUB_REPO,
+    WINDOWS_EXE_LEGACY_NAMES,
+    WINDOWS_EXE_NAME,
     __version__,
 )
 
 USER_AGENT = f"GameSphere-Import-Tool/{__version__}"
 FLATPAK_ID = "io.github.trevlars.GamesphereImportTool"
-APPIMAGE_RELEASE_NAME = "GameSphere-Import-Tool-x86_64.AppImage"
-APPIMAGE_LEGACY_NAME = "GameSphere-Import-Tool.AppImage"
 
 
 def parse_version(tag: str) -> Tuple[int, int, int]:
@@ -334,7 +339,7 @@ def linux_appimage_path() -> str:
     if env:
         return env
     bin_dir = os.path.expanduser("~/.local/bin")
-    for name in (APPIMAGE_RELEASE_NAME, APPIMAGE_LEGACY_NAME):
+    for name in (APPIMAGE_RELEASE_NAME, *APPIMAGE_LEGACY_NAMES):
         path = os.path.join(bin_dir, name)
         if os.path.isfile(path):
             return path
@@ -375,11 +380,13 @@ def pick_asset(
 ) -> Optional[Dict[str, Any]]:
     named = [(a.get("name") or "", a) for a in assets if a.get("browser_download_url")]
     if platform == "win":
-        for name, asset in named:
-            if name.lower() == "gamesphereimporttool.exe":
-                return asset
-        # No loose ".exe" fallback: a release may carry an unrelated installer
-        # and silently swapping that in for our binary would break the install.
+        # Exact names only, current name first. No loose ".exe" fallback: a
+        # release may carry an unrelated installer and silently swapping that
+        # in for our binary would break the install.
+        for wanted in (WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES):
+            for name, asset in named:
+                if name.lower() == wanted.lower():
+                    return asset
         return None
     if platform in ("linux", "mac"):
         kind = kind or ("git" if platform == "mac" else detect_linux_kind())
@@ -402,11 +409,14 @@ def pick_asset(
         if kind in ("appimage", "frozen"):
             return by_suffix(".appimage")
         if kind == "flatpak":
-            return by_name("io.github.trevlars.GamesphereImportTool.flatpak") or by_suffix(
-                ".flatpak"
+            return (
+                by_name(FLATPAK_BUNDLE_NAME)
+                or by_name(FLATPAK_BUNDLE_LEGACY_NAME)
+                or by_suffix(".flatpak")
             )
         return (
-            by_name("io.github.trevlars.GamesphereImportTool.flatpak")
+            by_name(FLATPAK_BUNDLE_NAME)
+            or by_name(FLATPAK_BUNDLE_LEGACY_NAME)
             or by_suffix(".appimage")
             or by_name("install-linux.sh")
         )
@@ -479,36 +489,47 @@ def check_for_update() -> Dict[str, Any]:
     return out
 
 
-def apply_windows_update(asset: Dict[str, Any]) -> str:
-    """Download the new exe and spawn a hidden helper that replaces this process after exit."""
-    if not getattr(sys, "frozen", False):
-        raise RuntimeError("Windows auto-update replaces GamesphereImportTool.exe (frozen build).")
-    from host_tuning.win_subprocess import popen_hidden
+def _ps_quote(value: str) -> str:
+    """Single-quoted PowerShell literal."""
+    return "'" + value.replace("'", "''") + "'"
 
-    url = asset.get("browser_download_url")
-    if not url:
-        raise RuntimeError("Release has no Windows .exe asset yet.")
-    target = os.path.abspath(sys.executable)
-    tmp_dir = tempfile.mkdtemp(prefix="gs-import-upd-")
-    new_exe = os.path.join(tmp_dir, "GamesphereImportTool.exe")
-    _download(url, new_exe, _asset_size(asset))
-    _verify_windows_exe(new_exe)
-    backup = os.path.join(tmp_dir, "GamesphereImportTool.previous.exe")
-    try:
-        shutil.copy2(target, backup)
-    except OSError:
-        backup = ""
-    ps1 = os.path.join(tmp_dir, "apply-update.ps1")
-    # Copy failures restore the previous exe so a bad swap cannot leave the
-    # user with nothing to launch.
-    ps1_body = (
+
+def windows_process_names(target: str) -> List[str]:
+    """Process names (no ``.exe``) a running copy of this tool can have.
+
+    The file being replaced comes first; the current and earlier download names
+    follow, so a daemon left running by a copy saved under another name is
+    stopped too and cannot keep the file locked.
+    """
+    names: List[str] = []
+    # ntpath, not os.path: these are Windows paths whatever runs the tests.
+    candidates = [ntpath.basename(target), WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES]
+    for candidate in candidates:
+        stem = ntpath.splitext(candidate)[0]
+        # Get-Process -Name reads these as wildcard patterns; a renamed copy
+        # with pattern characters in its name is left to the fixed names.
+        if not stem or any(ch in stem for ch in "*?[]`"):
+            continue
+        if stem.lower() not in (n.lower() for n in names):
+            names.append(stem)
+    return names
+
+
+def windows_update_script(target: str, source: str, backup: str, owner_pid: int) -> str:
+    """PowerShell that swaps ``source`` over ``target`` once ``owner_pid`` has exited.
+
+    Copy failures restore the previous exe so a bad swap cannot leave the user
+    with nothing to launch.
+    """
+    stop_names = ",".join(_ps_quote(name) for name in windows_process_names(target))
+    return (
         "$ErrorActionPreference = 'Stop'\n"
         f"$target = {json.dumps(target)}\n"
-        f"$source = {json.dumps(new_exe)}\n"
+        f"$source = {json.dumps(source)}\n"
         f"$backup = {json.dumps(backup)}\n"
-        f"$ownerPid = {os.getpid()}\n"
+        f"$ownerPid = {int(owner_pid)}\n"
         "while (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }\n"
-        "Get-Process -Name GamesphereImportTool -ErrorAction SilentlyContinue | Stop-Process -Force\n"
+        f"Get-Process -Name {stop_names} -ErrorAction SilentlyContinue | Stop-Process -Force\n"
         "Start-Sleep -Milliseconds 500\n"
         "try {\n"
         "  Copy-Item -LiteralPath $source -Destination $target -Force\n"
@@ -521,8 +542,30 @@ def apply_windows_update(asset: Dict[str, Any]) -> str:
         "Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
     )
+
+
+def apply_windows_update(asset: Dict[str, Any]) -> str:
+    """Download the new exe and spawn a hidden helper that replaces this process after exit."""
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError(f"Windows auto-update replaces {WINDOWS_EXE_NAME} (frozen build).")
+    from host_tuning.win_subprocess import popen_hidden
+
+    url = asset.get("browser_download_url")
+    if not url:
+        raise RuntimeError("Release has no Windows .exe asset yet.")
+    target = os.path.abspath(sys.executable)
+    tmp_dir = tempfile.mkdtemp(prefix="gs-import-upd-")
+    new_exe = os.path.join(tmp_dir, WINDOWS_EXE_NAME)
+    _download(url, new_exe, _asset_size(asset))
+    _verify_windows_exe(new_exe)
+    backup = os.path.join(tmp_dir, "previous.exe")
+    try:
+        shutil.copy2(target, backup)
+    except OSError:
+        backup = ""
+    ps1 = os.path.join(tmp_dir, "apply-update.ps1")
     with open(ps1, "w", encoding="utf-8", newline="\r\n") as fh:
-        fh.write(ps1_body)
+        fh.write(windows_update_script(target, new_exe, backup, os.getpid()))
     popen_hidden(
         [
             "powershell",

@@ -13,7 +13,7 @@ def main() -> None:
     except ImportError:
         print("Install build deps: uv sync --extra build")
         sys.exit(1)
-    PyInstaller.__main__.run(["GamesphereImportTool-cli.spec"])
+    PyInstaller.__main__.run(["GabeSphereCompanionTool-cli.spec"])
 
 
 if __name__ == "__main__":

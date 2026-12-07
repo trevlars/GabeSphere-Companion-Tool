@@ -11,9 +11,15 @@ fi
 
 INSTALL_DIR="${GAMESPHERE_IMPORT_DIR:-$HOME/.local/share/gamesphere-import-tool}"
 FLATPAK_ID="io.github.trevlars.GamesphereImportTool"
-APPIMAGE="${GAMESPHERE_APPIMAGE:-$HOME/.local/bin/GameSphere-Import-Tool-x86_64.AppImage}"
-if [[ ! -x "$APPIMAGE" && -x "$HOME/.local/bin/GameSphere-Import-Tool.AppImage" ]]; then
-  APPIMAGE="$HOME/.local/bin/GameSphere-Import-Tool.AppImage"
+APPIMAGE="${GAMESPHERE_APPIMAGE:-$HOME/.local/bin/GabeSphere-Companion-Tool-x86_64.AppImage}"
+if [[ ! -x "$APPIMAGE" ]]; then
+  # A copy saved before 1.5.40 keeps the file name it was downloaded under.
+  for legacy in GameSphere-Import-Tool-x86_64.AppImage GameSphere-Import-Tool.AppImage; do
+    if [[ -x "$HOME/.local/bin/$legacy" ]]; then
+      APPIMAGE="$HOME/.local/bin/$legacy"
+      break
+    fi
+  done
 fi
 API="https://api.github.com/repos/trevlars/GabeSphere-Companion-Tool/releases?per_page=20"
 
@@ -87,11 +93,21 @@ for name, url in urls.items():
         app_url = url
         break
 
+# Bundle name since 1.5.40, then the earlier one, then any bundle on the release.
+flatpak_url = urls.get("GabeSphere-Companion-Tool.flatpak") or urls.get(
+    "io.github.trevlars.GamesphereImportTool.flatpak", ""
+)
+if not flatpak_url:
+    for name, url in urls.items():
+        if name.lower().endswith(".flatpak"):
+            flatpak_url = url
+            break
+
 write(
     ERROR="",
     TAG=best.get("tag_name") or "",
     INSTALL_SH=urls.get("install-linux.sh", ""),
-    FLATPAK_URL=urls.get("io.github.trevlars.GamesphereImportTool.flatpak", ""),
+    FLATPAK_URL=flatpak_url,
     APPIMAGE_URL=app_url,
 )
 PY

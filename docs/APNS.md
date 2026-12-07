@@ -83,7 +83,7 @@ uv run python3 host_tuning_cli.py wanna
 # pushReady true → lock-screen is armed
 ```
 
-Windows: `GamesphereImportTool.exe --host-daemon-install` (already running) then check `wanna` status. Never print or log the PEM.
+Windows: `GabeSphereCompanionTool.exe --host-daemon-install` (already running) then check `wanna` status. Never print or log the PEM.
 
 ---
 

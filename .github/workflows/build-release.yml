@@ -1,11 +1,13 @@
 # Build and publish release artifacts on every version tag.
 #
 # Assets:
-#   Windows  — GamesphereImportTool.exe
-#   Linux    — io.github.trevlars.GamesphereImportTool.flatpak (recommended on Bazzite/Deck)
-#            — GameSphere-Import-Tool-x86_64.AppImage (portable, double-click / CLI)
-#            — GameSphere-Import-Tool.flatpakref (one-step flatpak install file)
-#            — install-linux.sh (advanced / Decky / host bridge systemd)
+#   Windows  — GabeSphereCompanionTool.exe
+#   Linux    — GabeSphere-Companion-Tool.flatpak (recommended on Bazzite/Deck)
+#            — GabeSphere-Companion-Tool-x86_64.AppImage (portable, double-click / CLI)
+#            — install-flatpak.sh / install-linux.sh, pinned to the tag
+#
+# The installers read their helper scripts and systemd units from the tagged
+# source, so those are not attached as loose files.
 
 name: Release
 
@@ -64,16 +66,16 @@ jobs:
           chmod +x scripts/build-linux-portable.sh
           bash scripts/build-linux-portable.sh
           dist/gamesphere-import --version
-          test -f dist/GameSphere-Import-Tool-x86_64.AppImage
-          test -f dist/io.github.trevlars.GamesphereImportTool.flatpak
+          test -f dist/GabeSphere-Companion-Tool-x86_64.AppImage
+          test -f dist/GabeSphere-Companion-Tool.flatpak
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux-portable
           path: |
             dist/gamesphere-import
-            dist/GameSphere-Import-Tool-x86_64.AppImage
-            dist/io.github.trevlars.GamesphereImportTool.flatpak
+            dist/GabeSphere-Companion-Tool-x86_64.AppImage
+            dist/GabeSphere-Companion-Tool.flatpak
 
   build-windows:
     runs-on: windows-latest
@@ -89,12 +91,17 @@ jobs:
         run: |
           uv sync --extra build
           uv run build_exe.py
-          test -f dist/GamesphereImportTool.exe
+          test -f dist/GabeSphereCompanionTool.exe
+
+      # The updater stops running copies by name and the daemon recognises a
+      # copy saved under the earlier file name; both only mean something here.
+      - name: Check process handling on Windows
+        run: uv run python -m unittest discover -s tests -p "test_windows_processes.py" -v
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: dist/GamesphereImportTool.exe
+          path: dist/GabeSphereCompanionTool.exe
 
   publish:
     runs-on: ubuntu-latest
@@ -149,58 +156,50 @@ jobs:
           cat > RELEASE-NOTES.md << EOF
           ## Install (${VER})
 
+          ### Windows
+
+          1. Download **GabeSphereCompanionTool.exe** below.
+          2. Right-click it and choose **Run as administrator** (it writes under Program Files).
+          3. Choose Sunshine or Apollo, save the config, and run the importer.
+
+          The first launch also sets up the host daemon. It starts with Windows and keeps running after you close the window. Later versions install from **Check for updates**.
+
           ### Linux — Flatpak (recommended on Bazzite / Steam Deck)
-
-          Install the Flatpak runtime once if needed: \`flatpak install flathub org.freedesktop.Platform//24.08\`
-
-          **Option A — install script (easiest):**
 
           \`\`\`bash
           curl -fsSL ${BASE}/install-flatpak.sh | bash
-          flatpak run io.github.trevlars.GamesphereImportTool --dry-run
           \`\`\`
 
-          **Option B — download the .flatpak bundle:**
-
-          \`\`\`bash
-          curl -fsSL ${BASE}/io.github.trevlars.GamesphereImportTool.flatpak -O
-          flatpak install --user -y io.github.trevlars.GamesphereImportTool.flatpak
-          flatpak run io.github.trevlars.GamesphereImportTool
-          \`\`\`
-
-          After install, \`gamesphere-import\` may be on your PATH via Flatpak exports.
+          Then open **GabeSphere Companion Tool** from the app menu. To install the bundle by hand instead, download **GabeSphere-Companion-Tool.flatpak** below and run \`flatpak install --user GabeSphere-Companion-Tool.flatpak\`. The runtime comes from Flathub: \`flatpak install flathub org.freedesktop.Platform//24.08\`.
 
           ### Linux — AppImage (portable, no install)
 
           \`\`\`bash
-          curl -fsSL ${BASE}/GameSphere-Import-Tool-x86_64.AppImage -O
-          chmod +x GameSphere-Import-Tool-x86_64.AppImage
-          ./GameSphere-Import-Tool-x86_64.AppImage --dry-run
+          curl -fsSL ${BASE}/GabeSphere-Companion-Tool-x86_64.AppImage -O
+          chmod +x GabeSphere-Companion-Tool-x86_64.AppImage
+          ./GabeSphere-Companion-Tool-x86_64.AppImage --dry-run
           \`\`\`
 
-          Move to \`~/.local/bin\` or \`~/Applications\` if you want it always available.
-
-          ### Linux — shell installer (Decky / host bridge / power users)
+          ### Linux — shell installer (Decky / host daemon / power users)
 
           \`\`\`bash
           curl -fsSL ${BASE}/install-linux.sh | bash
           \`\`\`
 
-          Enables \`gamesphere-host-bridge.service\` (always-on Companion daemon) and \`gamesphere-import-update.timer\`. Opt out: \`GAMESPHERE_ENABLE_HOST_BRIDGE=0\` / \`GAMESPHERE_AUTO_UPDATE=0\`.
-
-          ### Windows
-
-          1. Download **GamesphereImportTool.exe** below.
-          2. Run as Administrator to import into Program Files (optional for the daemon).
-          3. Choose Sunshine or Apollo → Save config → Run importer.
-
-          First launch registers a **hidden host daemon** (Task Scheduler logon task + tray). Closing the wizard does not stop JOINPIN / couch-coop. The GUI checks GitHub on launch (**Check for updates**). Set \`GAMESPHERE_AUTO_UPDATE=apply\` to download without a prompt; \`GAMESPHERE_AUTO_UPDATE=0\` disables the check.
+          Sets up the always-on host daemon and a daily update check. Commands, service names and opt-outs are in the [README](https://github.com/${{ github.repository }}#readme).
 
           ### macOS
 
-          CLI from source: \`git clone\` → \`uv sync\` → \`uv run main.py --auto-config\` → \`uv run main.py --host-daemon-install\` → \`uv run main.py\`
+          Command line from source; no app bundle is shipped. See the [user guide](https://github.com/${{ github.repository }}/blob/main/docs/USER-GUIDE.md#macos).
 
-          No \`.app\` is shipped. LaunchAgent: \`--host-daemon-install\`. Updates: \`uv run main.py --apply-update\`.
+          ### Coming from 1.5.39 or earlier
+
+          The download files took new names in 1.5.40, so two kinds of older install cannot update themselves to it:
+
+          - **Windows:** download **GabeSphereCompanionTool.exe** into the folder that holds the old \`.exe\` (its \`.env\` settings file lives there), run it once, then restart the PC. After that the old \`.exe\` can be deleted.
+          - **Flatpak:** run the Flatpak install command above once.
+
+          Shell-installer and AppImage installs update on their own.
 
           ---
 
@@ -214,17 +213,12 @@ jobs:
           body_path: RELEASE-NOTES.md
           generate_release_notes: true
           make_latest: true
+          fail_on_unmatched_files: true
           files: |
-            dist/GamesphereImportTool.exe
-            dist/GameSphere-Import-Tool-x86_64.AppImage
-            dist/io.github.trevlars.GamesphereImportTool.flatpak
+            dist/GabeSphereCompanionTool.exe
+            dist/GabeSphere-Companion-Tool-x86_64.AppImage
+            dist/GabeSphere-Companion-Tool.flatpak
             install-flatpak.sh
             install-linux.sh
-            scripts/gamesphere-import-update.sh
-            scripts/linux-autoupdate-lib.sh
-            scripts/systemd/gamesphere-import-update.service
-            scripts/systemd/gamesphere-import-update.timer
-            scripts/systemd/gamesphere-host-bridge.service
-            scripts/gamesphere-host-bridge.sh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

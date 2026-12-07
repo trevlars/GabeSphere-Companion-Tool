@@ -10,11 +10,11 @@ Any Sunshine (or Apollo) PC. You do not SSH into a specific host, and you do not
 
 1. **Download** the latest [release](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
 2. **Install**
-   - Windows: `GamesphereImportTool.exe` → Run as administrator. Daemon registers at logon (`--host-daemon-install`).
+   - Windows: `GabeSphereCompanionTool.exe` → Run as administrator. Daemon registers at logon (`--host-daemon-install`).
    - Linux: `install-linux.sh` or `install-flatpak.sh` (not AppImage alone). Enables `gamesphere-host-bridge.service` + linger.
 3. **Confirm the daemon** (leave it running; closing the importer is fine)
    - Linux: `systemctl --user status gamesphere-host-bridge.service`
-   - Any: `gamesphere-import --host-daemon-status` or `GamesphereImportTool.exe --host-daemon-status`
+   - Any: `gamesphere-import --host-daemon-status` or `GabeSphereCompanionTool.exe --host-daemon-status`
    - Restart Companion only: `systemctl --user restart gamesphere-host-bridge.service` — **never** restart Sunshine to refresh the bridge.
 4. **Import** once so `apps.json` has your library + artwork.
 5. **Sunshine recommended config** (Companion writes this; applies on the next Sunshine restart, never mid-game): `gamepad = x360`, `upnp = disabled` (Companion maps ports instead), `origin_web_ui_allowed = pc`, opportunistic WAN encryption. **Never forward 47990.**
@@ -34,7 +34,7 @@ Verbs the daemon serves: JOINPIN, INVITE, JOINREQ / JOINACK, WANNAPLAY, PLAYREG 
 
 ### Install
 
-1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) from Releases.
+1. [Download `GabeSphereCompanionTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) from Releases.
 2. **Right-click → Run as administrator.**
 3. In the app, pick **Sunshine** or **Apollo** (buttons at the top).
 4. Click **Run importer**.
@@ -44,9 +44,9 @@ Verbs the daemon serves: JOINPIN, INVITE, JOINREQ / JOINACK, WANNAPLAY, PLAYREG 
 - Turn on **Dry run (preview only)** to see what would change without writing files.
 - Paths are pre-filled for a normal Steam + Sunshine/Apollo install. Use **Browse…** only if yours is different.
 - **Check for updates** in the app (also runs on launch) downloads a newer `.exe` when a release is available. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt; `GAMESPHERE_AUTO_UPDATE=0` turns the check off.
-- Closing the importer does **not** stop Companion. A hidden host daemon (`GamesphereImportTool.exe --host-daemon`) is registered at logon via Task Scheduler (restart on crash) plus HKCU Run. A tray icon stays in the notification area. This is the Windows host daemon — not a Windows Service (those need elevation and would not see your user Sunshine/Steam files).
+- Closing the importer does **not** stop Companion. A hidden host daemon (`GabeSphereCompanionTool.exe --host-daemon`) is registered at logon via Task Scheduler (restart on crash) plus HKCU Run. A tray icon stays in the notification area. This is the Windows host daemon — not a Windows Service (those need elevation and would not see your user Sunshine/Steam files).
 
-Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0`, or `GamesphereImportTool.exe --host-daemon-uninstall`.
+Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0`, or `GabeSphereCompanionTool.exe --host-daemon-uninstall`.
 
 ### Which host button?
 
@@ -87,10 +87,10 @@ flatpak install flathub org.freedesktop.Platform//24.08
 Download, make executable, run — nothing installed system-wide:
 
 ```bash
-curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
-chmod +x GameSphere-Import-Tool-x86_64.AppImage
-./GameSphere-Import-Tool-x86_64.AppImage --dry-run
-./GameSphere-Import-Tool-x86_64.AppImage
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GabeSphere-Companion-Tool-x86_64.AppImage -O
+chmod +x GabeSphere-Companion-Tool-x86_64.AppImage
+./GabeSphere-Companion-Tool-x86_64.AppImage --dry-run
+./GabeSphere-Companion-Tool-x86_64.AppImage
 ```
 
 Move the file to `~/Applications` or `~/.local/bin` if you want it always handy.
@@ -276,6 +276,15 @@ New versions come from [GitHub Releases](https://github.com/trevlars/GabeSphere-
 | **Any** | Re-run `install-flatpak.sh` / `install-linux.sh`, or download the latest [release](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). |
 
 Disable the Linux timer: `systemctl --user disable --now gamesphere-import-update.timer` or `GAMESPHERE_AUTO_UPDATE=0`.
+
+### Coming from 1.5.39 or earlier
+
+The download files took new names in 1.5.40 (`GabeSphereCompanionTool.exe`, `GabeSphere-Companion-Tool-x86_64.AppImage`, `GabeSphere-Companion-Tool.flatpak`), so two kinds of older install cannot update themselves to it:
+
+- **Windows:** the older app offers the update and then reports that the installer is not attached. Download `GabeSphereCompanionTool.exe` from [Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. After the restart the old `.exe` can be deleted. Imported games are untouched.
+- **Flatpak:** run the [Flatpak install command](#flatpak-recommended) once. It replaces the app in place and refreshes the update timer.
+
+Shell-installer and AppImage installs update on their own. An AppImage keeps the file name it was saved under.
 
 ---
 

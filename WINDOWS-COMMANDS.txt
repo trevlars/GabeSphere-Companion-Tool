@@ -22,7 +22,7 @@ Build the .exe (install build deps, then build):
   uv run build_exe.py
 
 Run the built .exe:
-  dist\GamesphereImportTool.exe
+  dist\GabeSphereCompanionTool.exe
 
 -----------------------------------------
 1. INSTALL DEPENDENCIES (one-time)
@@ -79,21 +79,21 @@ Or in the GUI: check "Dry run (preview only)", then click Run importer.
   or with pip:
 
   pip install pyinstaller
-  pyinstaller GamesphereImportTool.spec
+  pyinstaller GabeSphereCompanionTool.spec
 
-Output:  dist\GamesphereImportTool.exe
+Output:  dist\GabeSphereCompanionTool.exe
 
 -----------------------------------------
 6. RUN THE BUILT .EXE
 -----------------------------------------
 
-  dist\GamesphereImportTool.exe
+  dist\GabeSphereCompanionTool.exe
 
 The GUI also starts the hidden host daemon (Task Scheduler + tray). Closing the window
 does not stop JOINPIN / couch-coop. Status:
 
-  dist\GamesphereImportTool.exe --host-daemon-status
-  dist\GamesphereImportTool.exe --host-daemon-uninstall
+  dist\GabeSphereCompanionTool.exe --host-daemon-status
+  dist\GabeSphereCompanionTool.exe --host-daemon-uninstall
 
 No Python required. Copy the .exe (and optionally .env) to share.
 

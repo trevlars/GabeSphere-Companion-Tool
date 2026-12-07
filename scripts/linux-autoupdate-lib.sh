@@ -174,9 +174,15 @@ gs_write_host_bridge_wrapper() {
 set -euo pipefail
 INSTALL_DIR="${GAMESPHERE_IMPORT_DIR:-$HOME/.local/share/gamesphere-import-tool}"
 FLATPAK_ID="io.github.trevlars.GamesphereImportTool"
-APPIMAGE="${GAMESPHERE_APPIMAGE:-$HOME/.local/bin/GameSphere-Import-Tool-x86_64.AppImage}"
-if [[ ! -x "$APPIMAGE" && -x "$HOME/.local/bin/GameSphere-Import-Tool.AppImage" ]]; then
-  APPIMAGE="$HOME/.local/bin/GameSphere-Import-Tool.AppImage"
+APPIMAGE="${GAMESPHERE_APPIMAGE:-$HOME/.local/bin/GabeSphere-Companion-Tool-x86_64.AppImage}"
+if [[ ! -x "$APPIMAGE" ]]; then
+  # A copy saved before 1.5.40 keeps the file name it was downloaded under.
+  for legacy in GameSphere-Import-Tool-x86_64.AppImage GameSphere-Import-Tool.AppImage; do
+    if [[ -x "$HOME/.local/bin/$legacy" ]]; then
+      APPIMAGE="$HOME/.local/bin/$legacy"
+      break
+    fi
+  done
 fi
 export PATH="${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 if [[ -x "$INSTALL_DIR/.venv/bin/python3" && -f "$INSTALL_DIR/main.py" ]]; then

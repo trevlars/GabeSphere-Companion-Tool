@@ -4,6 +4,20 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.40] — 2026-12-07
+
+### Changed
+- **Download files carry the GabeSphere name.** The Windows app is `GabeSphereCompanionTool.exe`, the AppImage is `GabeSphere-Companion-Tool-x86_64.AppImage`, and the Flatpak bundle is `GabeSphere-Companion-Tool.flatpak`. `install-linux.sh` and `install-flatpak.sh` keep their names.
+- **A release attaches five files instead of eleven.** The Flatpak installer reads its helper scripts and systemd units from the tagged source, so they are no longer attached as loose files.
+- **Names on an installed PC are unchanged**: the `gamesphere-import` command, the `gamesphere-*` services and scripts, `GAMESPHERE_*` settings, config and log folders, and the Flatpak app ID.
+- **Launching the renamed Windows app stops a host daemon left running by an older copy**, so the new one starts in its place instead of waiting for the next sign-in.
+- **A Windows update stops every running copy first**, whatever file name it was saved under, so a daemon from another copy cannot keep the file locked during the swap.
+
+### Coming from 1.5.39 or earlier
+- **Windows:** older copies look for the previous file name and cannot update themselves to this release. Download `GabeSphereCompanionTool.exe` into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. The old `.exe` can then be deleted.
+- **Flatpak:** run the Flatpak install command once. It replaces the app in place and refreshes the update timer, which looked for the previous bundle name.
+- **Shell installer and AppImage:** these update on their own. An AppImage keeps the file name it was saved under.
+
 ## [1.5.39] — 2026-12-07
 
 ### Changed
