@@ -32,12 +32,15 @@ class _FakeRegistry:
     KEY_SET_VALUE = 2
     REG_SZ = 1
 
-    def __init__(self, values=None, openable=True):
+    def __init__(self, values=None, openable=True, exists=True):
         self.values = dict(values or {})
         self.openable = openable
+        self.exists = exists
         self.closed = 0
 
     def OpenKey(self, _hive, _path, _reserved=0, _access=0):  # noqa: N802
+        if not self.exists:
+            raise FileNotFoundError("no Run key")
         if not self.openable:
             raise OSError("access denied")
         return "run-key"
@@ -100,6 +103,10 @@ class RepointAutostartTests(unittest.TestCase):
     def test_unreadable_registry_is_not_an_error(self):
         self.assertFalse(self._repoint(_FakeRegistry({self.NAME: OLD}, openable=False)))
 
+    def test_profile_without_a_run_key_is_not_an_error(self):
+        # A fresh Windows profile has no Run key until something registers an entry.
+        self.assertFalse(self._repoint(_FakeRegistry(exists=False)))
+
 
 @unittest.skipUnless(os.name == "nt", "needs Windows")
 class RealRegistryTests(unittest.TestCase):
@@ -116,7 +123,8 @@ class RealRegistryTests(unittest.TestCase):
         self.addCleanup(self._delete)
 
     def _open(self, access):
-        return self.winreg.OpenKey(self.winreg.HKEY_CURRENT_USER, self.RUN, 0, access)
+        # CreateKeyEx: a fresh profile has no Run key until something registers an entry.
+        return self.winreg.CreateKeyEx(self.winreg.HKEY_CURRENT_USER, self.RUN, 0, access)
 
     def _set(self, value):
         key = self._open(self.winreg.KEY_SET_VALUE)

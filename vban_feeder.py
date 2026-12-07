@@ -393,12 +393,15 @@ def repoint_autostart(log: Optional[LogFn] = None) -> bool:
     try:
         import winreg
 
-        key = winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            0,
-            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
-        )
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                0,
+                winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
+            )
+        except FileNotFoundError:
+            return False  # no Run key yet, so no entry either
         try:
             try:
                 current, _kind = winreg.QueryValueEx(key, RUN_VALUE_NAME)
