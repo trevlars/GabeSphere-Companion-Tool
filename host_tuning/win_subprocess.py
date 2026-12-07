@@ -2,9 +2,30 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+# Read by the loader of a one-file build (PyInstaller 6.9 and later).
+RESET_ENV_NAME = "PYINSTALLER_RESET_ENVIRONMENT"
+
+
+def independent_env(base: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """Environment for starting a copy of this program that outlives the caller.
+
+    A one-file build takes a process started from its own executable for a
+    helper of the running copy. The helper shares the caller's unpacked files,
+    which the caller removes when it exits; a helper still using them blocks
+    that clean-up, and Windows then shows the caller's "Failed to remove
+    temporary directory" warning. With this variable set the new process
+    unpacks its own files instead. The loader removes the variable again, and
+    it means nothing to a source checkout.
+    """
+    env = dict(os.environ if base is None else base)
+    if getattr(sys, "frozen", False):
+        env[RESET_ENV_NAME] = "1"
+    return env
 
 
 def no_window_creationflags() -> int:

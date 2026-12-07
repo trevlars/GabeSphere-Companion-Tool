@@ -307,6 +307,11 @@ def start_feeder_detached(log: Optional[LogFn] = None) -> bool:
     if log:
         log(f"Starting VBAN feeder: {feeder_command_line()}")
     kwargs = {}
+    if getattr(sys, "frozen", False):
+        # The feeder outlives the app that starts it, so a built copy has to
+        # unpack its own files (host_tuning.win_subprocess.independent_env;
+        # repeated here because this module runs without that package).
+        kwargs["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     if sys.platform == "win32":
         flags = 0
         flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)

@@ -3,7 +3,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$NewExe,
   [Parameter(Mandatory = $true)][string]$OldExe,
-  [Parameter(Mandatory = $true)][ValidateSet('new', 'upgrade', 'update', 'old')][string]$Phase
+  [Parameter(Mandatory = $true)][ValidateSet('selftest', 'new', 'upgrade', 'update', 'old', 'probe')][string]$Phase,
+  [string]$ProbeExe = ''
 )
 $ErrorActionPreference = 'Continue'
 $TaskName = 'GameSphereHostBridge'
@@ -12,11 +13,65 @@ $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $PidFile = Join-Path $env:LOCALAPPDATA 'GameSphere\host-bridge.pid'
 $Images = @('GabeSphereCompanionTool.exe', 'GamesphereImportTool.exe')
 $script:Checks = @()
+$script:LastRun = $null
+
+# Message boxes on screen: who owns them, their title and their text; optionally press OK.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class GsWin {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, StringBuilder lParam, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+  static string Text(IntPtr h) {
+    var sb = new StringBuilder(4096); IntPtr r;
+    SendMessageTimeout(h, 0x000D, (IntPtr)sb.Capacity, sb, 0x0002, 2000, out r);
+    return sb.ToString();
+  }
+  static string Class(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, sb.Capacity); return sb.ToString(); }
+  public static List<string> Dialogs(uint[] pids, bool pressOk) {
+    var found = new List<string>();
+    var wanted = new HashSet<uint>(pids);
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (!wanted.Contains(pid) || !IsWindowVisible(h) || Class(h) != "#32770") return true;
+      var parts = new List<string>();
+      EnumChildWindows(h, (c, l2) => {
+        if (Class(c) == "Static") { var t = Text(c); if (t.Length > 0) parts.Add(t.Replace("\r", " ").Replace("\n", " ")); }
+        return true;
+      }, IntPtr.Zero);
+      found.Add("pid " + pid + " | title: " + Text(h) + " | text: " + string.Join(" / ", parts));
+      if (pressOk) { PostMessage(h, 0x0111, (IntPtr)1, IntPtr.Zero); PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+'@
 
 function Say([string]$text) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $text) }
 
 function Get-ToolProcs {
   @(Get-CimInstance Win32_Process | Where-Object { $Images -contains $_.Name })
+}
+
+function Show-Procs {
+  Get-ToolProcs | Sort-Object CreationDate | ForEach-Object {
+    Write-Host ("         pid {0} parent {1}: {2}" -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine)
+  }
+}
+
+function Get-Boxes([switch]$PressOk) {
+  $ids = [uint32[]]@(Get-ToolProcs | ForEach-Object { [uint32]$_.ProcessId })
+  if ($ids.Count -eq 0) { return @() }
+  @([GsWin]::Dialogs($ids, [bool]$PressOk))
 }
 
 # One entry per running daemon. A one-file build runs as a loader plus a child with the
@@ -39,7 +94,14 @@ function Get-TaskCommand {
   return '(no task)'
 }
 
-function Show-State([string]$label) {
+function Get-Listeners {
+  @(Get-NetTCPConnection -LocalPort 47998 -State Listen -ErrorAction SilentlyContinue |
+      ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)
+}
+
+function Get-UnpackDirs { @(Get-ChildItem $env:TEMP -Directory -Filter '_MEI*' -ErrorAction SilentlyContinue).Count }
+
+function Show-State([string]$label, [switch]$Procs) {
   $d = @(Get-Daemons)
   $byImage = (@($d | Group-Object Name | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
   $pidTxt = if (Test-Path $PidFile) { (Get-Content $PidFile -Raw).Trim() } else { '(none)' }
@@ -48,14 +110,14 @@ function Show-State([string]$label) {
     $o = Get-CimInstance Win32_Process -Filter "ProcessId=$pidTxt"
     $pidOwner = if ($o) { $o.Name } else { 'no such process' }
   }
-  $listeners = @(Get-NetTCPConnection -LocalPort 47998 -State Listen -ErrorAction SilentlyContinue |
-      ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)
   Say ("STATE [{0}]" -f $label)
-  Write-Host ("         daemons: {0} ({1}); all tool processes: {2}" -f $d.Count, $byImage, @(Get-ToolProcs).Count)
-  Write-Host ("         pid file: {0} -> {1}; processes listening on TCP 47998: {2}" -f $pidTxt, $pidOwner, $listeners.Count)
+  Write-Host ("         daemons: {0} ({1}); all tool processes: {2}; unpack folders in TEMP: {3}" -f $d.Count, $byImage, @(Get-ToolProcs).Count, (Get-UnpackDirs))
+  Write-Host ("         pid file: {0} -> {1}; processes listening on TCP 47998: {2}" -f $pidTxt, $pidOwner, @(Get-Listeners).Count)
   Write-Host ("         sign-in Run entry: {0}" -f (Get-RunValue $TaskName))
   Write-Host ("         sign-in task runs: {0}" -f (Get-TaskCommand))
   Write-Host ("         mic feeder Run entry: {0}" -f (Get-RunValue $FeederName))
+  foreach ($b in @(Get-Boxes)) { Write-Host ("         box on screen: {0}" -f $b) }
+  if ($Procs) { Show-Procs }
   return $d
 }
 
@@ -71,18 +133,35 @@ function Wait-Settled([int]$maxSec = 45) {
   }
 }
 
-function Invoke-Tool([string]$exe, [string]$arg, [int]$timeoutSec = 120) {
+# Run the exe as a person would, and wait for it. A message box from any copy of the tool is
+# printed with its text and then answered with OK, as the person would have to.
+function Invoke-Tool([string]$exe, [string[]]$arguments, [int]$timeoutSec = 120) {
+  $leaf = Split-Path $exe -Leaf
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  $p = Start-Process -FilePath $exe -ArgumentList $arg -PassThru -WindowStyle Hidden
+  $p = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
   $null = $p.Handle
-  if (-not $p.WaitForExit($timeoutSec * 1000)) {
-    Say ("RAN   {0} {1} -> STILL RUNNING after {2}s; its processes:" -f (Split-Path $exe -Leaf), $arg, $timeoutSec)
-    Get-ToolProcs | ForEach-Object { Write-Host ("         pid {0} parent {1}: {2}" -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine) }
-    Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host ("         window: [{0}] {1}" -f $_.ProcessName, $_.MainWindowTitle) }
-    Get-ToolProcs | Where-Object { $_.CommandLine -notmatch '--host-daemon(\s|"|$)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    return
+  $boxes = @()
+  $gaveUp = $false
+  while (-not $p.WaitForExit(2000)) {
+    if (@(Get-Boxes).Count -gt 0) {
+      Start-Sleep -Milliseconds 700
+      Say ("BOX   on screen {0:n0}s after starting {1} {2}; the tool's processes:" -f $sw.Elapsed.TotalSeconds, $leaf, ($arguments -join ' '))
+      Show-Procs
+      foreach ($b in @(Get-Boxes -PressOk)) { $boxes += $b; Write-Host ("         box: {0}" -f $b) }
+    }
+    if ($sw.Elapsed.TotalSeconds -gt $timeoutSec) {
+      $gaveUp = $true
+      Say ("RAN   {0} {1} -> STILL RUNNING after {2}s; its processes:" -f $leaf, ($arguments -join ' '), $timeoutSec)
+      Show-Procs
+      Get-ToolProcs | Where-Object { $_.CommandLine -notmatch '--host-daemon(\s|"|$)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      break
+    }
   }
-  Say ("RAN   {0} {1} -> exit {2} in {3:n1}s" -f (Split-Path $exe -Leaf), $arg, $p.ExitCode, $sw.Elapsed.TotalSeconds)
+  $code = if ($p.HasExited) { $p.ExitCode } else { $null }
+  $script:LastRun = [pscustomobject]@{ GaveUp = $gaveUp; ExitCode = $code; Boxes = $boxes; Seconds = $sw.Elapsed.TotalSeconds }
+  if (-not $gaveUp) {
+    Say ("RAN   {0} {1} -> exit {2} in {3:n1}s; message boxes answered on the way: {4}" -f $leaf, ($arguments -join ' '), $code, $sw.Elapsed.TotalSeconds, $boxes.Count)
+  }
 }
 
 function Show-Status([string]$exe) {
@@ -110,6 +189,7 @@ function Check([string]$what, [bool]$ok) {
 }
 
 function Stop-Everything {
+  $null = Get-Boxes -PressOk
   Get-ToolProcs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 3
 }
@@ -120,6 +200,7 @@ function Reset-All {
   Remove-ItemProperty -Path $RunKey -Name $FeederName -ErrorAction SilentlyContinue
   Stop-Everything
   Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
+  Get-ChildItem $env:TEMP -Directory -Filter '_MEI*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function Start-RunEntry {
@@ -131,44 +212,75 @@ function Start-RunEntry {
   Start-Process -FilePath $exe -ArgumentList $rest -WindowStyle Hidden
 }
 
+# Returns one record per opening: daemons afterwards, message boxes shown, whether the launch ended by itself.
 function Open-ThreeTimes([string]$exe, [string]$label) {
-  $counts = @()
+  $rounds = @()
   foreach ($i in 1..3) {
     Invoke-Tool $exe '--host-daemon-install'
+    $run = $script:LastRun
     Wait-Settled
-    $counts += @(Show-State "$label after opening #$i").Count
+    $n = @(Show-State "$label after opening #$i" -Procs).Count
+    $rounds += [pscustomobject]@{ Daemons = $n; Boxes = @($run.Boxes).Count; GaveUp = $run.GaveUp; Seconds = $run.Seconds }
   }
-  return $counts
+  return $rounds
 }
 
 Say "phase: $Phase; session $((Get-Process -Id $PID).SessionId); user $env:USERNAME; interactive: $([Environment]::UserInteractive)"
 Reset-All
 
+if ($Phase -eq 'selftest') {
+  # Proves the message-box reader on a box this script puts up itself, before any build time is spent.
+  $dir = Join-Path $env:RUNNER_TEMP 'selftest'
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $cs = Join-Path $dir 'box.cs'
+  $boxExe = Join-Path $dir 'GabeSphereCompanionTool.exe'
+  Set-Content -Path $cs -Encoding UTF8 -Value @'
+using System;
+using System.Runtime.InteropServices;
+public static class P {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(IntPtr h, string text, string caption, uint flags);
+  public static void Main() { MessageBoxW(IntPtr.Zero, "Selftest: text of the box", "Warning", 0x30); }
+}
+'@
+  powershell -NoProfile -Command "Add-Type -Path '$cs' -OutputAssembly '$boxExe' -OutputType WindowsApplication"
+  if (-not (Test-Path $boxExe)) { throw 'selftest exe was not built' }
+  Invoke-Tool $boxExe 'x' 40
+  $r = $script:LastRun
+  Check 'selftest: the box was seen and its text read' (@($r.Boxes | Where-Object { $_ -like '*title: Warning*text: Selftest: text of the box*' }).Count -eq 1)
+  Check 'selftest: pressing OK let the process end by itself' (-not $r.GaveUp -and $r.ExitCode -eq 0)
+  $null = Show-State 'selftest' -Procs
+  if (@($script:Checks | Where-Object { $_ -like '*CHECK FAILED*' }).Count -gt 0) { Say 'selftest failed'; exit 1 }
+}
+
 if ($Phase -eq 'new') {
   Say "===== this build: open three times, status, uninstall ====="
   $null = Show-State 'clean'
-  $counts = Open-ThreeTimes $NewExe 'this build'
+  $rounds = @(Open-ThreeTimes $NewExe 'this build')
+  $counts = @($rounds | ForEach-Object { $_.Daemons })
   $status = Show-Status $NewExe
   Check 'a daemon is running after the first opening' ($counts[0] -ge 1)
+  Check 'the opening that starts the daemon ends by itself' (-not $rounds[0].GaveUp)
+  Check 'no message box on any of the three openings' ((@($rounds | Where-Object { $_.Boxes -gt 0 })).Count -eq 0)
   Check 'opening the app again starts no further daemon' ($counts[1] -eq $counts[0] -and $counts[2] -eq $counts[0])
   if ($status) { Check 'status reports the daemon as running' ([bool]$status.running) }
+  Check 'one process listens on the bridge port' (@(Get-Listeners).Count -eq 1)
   $before = $counts[2]
   Invoke-Tool $NewExe '--host-daemon-uninstall'
   Start-Sleep -Seconds 6
-  $after = @(Show-State 'this build after uninstall').Count
+  $after = @(Show-State 'this build after uninstall' -Procs).Count
   Check 'uninstall stops the recorded daemon' ($after -lt $before)
   Check 'uninstall removes the sign-in entries' ((Get-RunValue $TaskName) -eq '(none)' -and (Get-TaskCommand) -eq '(no task)')
-  Say ("SUMMARY this build: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $after)
+  Say ("SUMMARY this build: daemons after each opening = {0}; message boxes per opening = {1}; seconds per opening = {2}; after uninstall = {3}" -f ($counts -join ', '), (($rounds | ForEach-Object { $_.Boxes }) -join ', '), (($rounds | ForEach-Object { '{0:n0}' -f $_.Seconds }) -join ', '), $after)
 }
 
 if ($Phase -eq 'old') {
   Say "===== v1.5.39 as released: open three times, status, uninstall ====="
-  $counts = Open-ThreeTimes $OldExe '1.5.39'
+  $rounds = @(Open-ThreeTimes $OldExe '1.5.39')
   $null = Show-Status $OldExe
   Invoke-Tool $OldExe '--host-daemon-uninstall'
   Start-Sleep -Seconds 6
-  $after = @(Show-State '1.5.39 after uninstall').Count
-  Say ("SUMMARY 1.5.39: daemons after each opening = {0}; after uninstall = {1}" -f ($counts -join ', '), $after)
+  $after = @(Show-State '1.5.39 after uninstall' -Procs).Count
+  Say ("SUMMARY 1.5.39: daemons after each opening = {0}; message boxes per opening = {1}; after uninstall = {2}" -f (($rounds | ForEach-Object { $_.Daemons }) -join ', '), (($rounds | ForEach-Object { $_.Boxes }) -join ', '), $after)
 }
 
 if ($Phase -eq 'upgrade') {
@@ -178,13 +290,15 @@ if ($Phase -eq 'upgrade') {
   Set-ItemProperty -Path $RunKey -Name $FeederName -Value ("{0} --vban-feeder" -f $OldExe)
   $null = Show-State '1.5.39 set up, mic feeder entry present'
   Invoke-Tool $NewExe '--host-daemon-install'
+  $firstNew = $script:LastRun
   Wait-Settled
-  $mixed = @(Show-State 'new exe opened once')
+  $mixed = @(Show-State 'new exe opened once' -Procs)
   Check 'sign-in Run entry now starts the new exe' ((Get-RunValue $TaskName) -like '*GabeSphereCompanionTool.exe*')
   Check 'sign-in task now starts the new exe' ((Get-TaskCommand) -like '*GabeSphereCompanionTool.exe*')
   Check 'mic feeder entry now starts the new exe' ((Get-RunValue $FeederName) -like '*GabeSphereCompanionTool.exe*--vban-feeder')
   Check 'the 1.5.39 daemon is left running until the restart' (@($mixed | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -ge 1)
   Check 'no daemon was started from the new exe before the restart' (@($mixed | Where-Object { $_.Name -eq 'GabeSphereCompanionTool.exe' }).Count -eq 0)
+  Check 'the new exe showed no message box' (@($firstNew.Boxes).Count -eq 0 -and -not $firstNew.GaveUp)
   $null = Show-Status $NewExe
   Say "-- a restart: everything stops, then sign-in starts the Run entry and the task --"
   Stop-Everything
@@ -192,7 +306,7 @@ if ($Phase -eq 'upgrade') {
   Start-RunEntry
   & schtasks.exe /Run /TN $TaskName
   Wait-Settled
-  $afterRestart = @(Show-State 'after the sign-in entries ran')
+  $afterRestart = @(Show-State 'after the sign-in entries ran' -Procs)
   Check 'after a restart a daemon from the new exe is running' (@($afterRestart | Where-Object { $_.Name -eq 'GabeSphereCompanionTool.exe' }).Count -ge 1)
   Check 'after a restart nothing runs from the old exe' (@(Get-ToolProcs | Where-Object { $_.Name -eq 'GamesphereImportTool.exe' }).Count -eq 0)
   $n1 = $afterRestart.Count
@@ -208,7 +322,7 @@ if ($Phase -eq 'upgrade') {
 }
 
 if ($Phase -eq 'update') {
-  Say "===== in-app update of this build (the helper script) ====="
+  Say "===== the update helper script, run by hand against this build ====="
   Invoke-Tool $NewExe '--host-daemon-install'
   Wait-Settled
   $null = Show-State 'before the update'
@@ -226,10 +340,56 @@ if ($Phase -eq 'update') {
   powershell -NoProfile -ExecutionPolicy Bypass -File $ps1
   Say "helper exit code: $LASTEXITCODE"
   Wait-Settled
-  $afterUpdate = @(Show-State 'after the update helper')
+  $afterUpdate = @(Show-State 'after the update helper' -Procs)
   Check 'the exe was replaced while its daemon had it open' ((Get-FileHash $NewExe -Algorithm SHA256).Hash -eq $wanted)
   Check 'the helper started the daemon again' ($afterUpdate.Count -ge 1)
   Check 'the downloaded copy was cleaned up' (-not (Test-Path $src))
+}
+
+if ($Phase -eq 'probe') {
+  # The in-app update as the app really does it: a one-file windowed app downloads the new
+  # exe, launches the helper script and exits; the helper swaps the file and starts the
+  # daemon. "control" takes the reset line out of the helper, which is how 1.5.39 did it.
+  $wantedHash = (Get-FileHash $NewExe -Algorithm SHA256).Hash
+  $url = ([Uri]$NewExe).AbsoluteUri
+  $size = (Get-Item $NewExe).Length
+  $results = @{}
+  foreach ($mode in 'control', 'fixed') {
+    Say "===== in-app update through a real one-file app: $mode ====="
+    Reset-All
+    $dir = Join-Path $env:RUNNER_TEMP "probe-$mode"
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $app = Join-Path $dir 'GabeSphereCompanionTool.exe'
+    Copy-Item $ProbeExe $app
+    $env:GS_PROBE_LOG = Join-Path $dir 'probe.log'
+    $probeArgs = @($url, "$size")
+    if ($mode -eq 'control') { $probeArgs += '--no-reset' }
+    Invoke-Tool $app $probeArgs 90
+    if (Test-Path $env:GS_PROBE_LOG) { Get-Content $env:GS_PROBE_LOG | ForEach-Object { Write-Host "         probe: $_" } } else { Say 'probe wrote no log' }
+    # Wait for the swap, then for a daemon to listen or a message box to appear.
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline -and (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -ne $wantedHash) { Start-Sleep -Seconds 1 }
+    $swapped = (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
+    $boxes = @()
+    $deadline = (Get-Date).AddSeconds(75)
+    while ((Get-Date) -lt $deadline) {
+      Start-Sleep -Seconds 2
+      $seen = @(Get-Boxes)
+      if ($seen.Count -gt 0) { Start-Sleep -Milliseconds 700; $boxes = @(Get-Boxes); break }
+      if (@(Get-Listeners).Count -ge 1) { break }
+    }
+    $null = Show-State "$mode, after the app's own helper ran" -Procs
+    foreach ($b in $boxes) { Write-Host ("         box: {0}" -f $b) }
+    $listening = @(Get-Listeners).Count
+    $results[$mode] = [pscustomobject]@{ Swapped = $swapped; Listening = $listening; Boxes = $boxes }
+    Say ("RESULT {0}: file swapped = {1}; processes listening on TCP 47998 = {2}; message boxes = {3}" -f $mode, $swapped, $listening, $boxes.Count)
+    $null = Get-Boxes -PressOk
+  }
+  Check 'with the reset line: the file is swapped' ($results['fixed'].Swapped)
+  Check 'with the reset line: the daemon the helper starts comes up and listens' ($results['fixed'].Listening -ge 1)
+  Check 'with the reset line: no message box' (@($results['fixed'].Boxes).Count -eq 0)
+  Say ("SUMMARY probe: control listening = {0}, boxes = {1}; fixed listening = {2}, boxes = {3}" -f $results['control'].Listening, @($results['control'].Boxes).Count, $results['fixed'].Listening, @($results['fixed'].Boxes).Count)
 }
 
 Reset-All

@@ -32,6 +32,11 @@ FLATPAK_ID = "io.github.trevlars.GamesphereImportTool"
 WINDOWS_EXE_NAME = "GabeSphereCompanionTool.exe"
 WINDOWS_EXE_LEGACY_NAMES = ("GamesphereImportTool.exe",)
 
+# How long spawn_detached waits to see the daemon it started, and how often it
+# looks: (seconds, interval). A built copy unpacks itself before it starts.
+SPAWN_CONFIRM_SOURCE = (2.0, 0.2)
+SPAWN_CONFIRM_BUILT = (30.0, 0.5)
+
 # Process names we must never taskkill / systemctl restart from this module.
 SUNSHINE_NAMES = (
     "sunshine",
@@ -759,11 +764,15 @@ def spawn_detached() -> bool:
     if exe and os.path.isabs(exe) and not os.path.exists(exe):
         logging.warning("host daemon not spawned — missing executable %s", exe)
         return False
+    from host_tuning.win_subprocess import independent_env
+
     kwargs: Dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "close_fds": True,
+        # The daemon outlives the app that starts it.
+        "env": independent_env(),
     }
     if sys.platform == "win32":
         from host_tuning.win_subprocess import hidden_creationflags, hidden_startupinfo
@@ -779,8 +788,11 @@ def spawn_detached() -> bool:
         return False
     # Confirm it actually stayed up; reporting success for a process that died
     # immediately made the bridge look enabled with nothing on TCP 47998.
-    for _ in range(10):
-        time.sleep(0.2)
+    wait_s, step_s = SPAWN_CONFIRM_BUILT if getattr(sys, "frozen", False) else SPAWN_CONFIRM_SOURCE
+    # Half a step of slack, so rounding cannot add a look past wait_s.
+    give_up = time.monotonic() + wait_s - step_s / 2
+    while time.monotonic() < give_up:
+        time.sleep(step_s)
         if proc.poll() is not None:
             logging.warning(
                 "host daemon exited immediately (code %s) — autostart not healthy",
@@ -1115,13 +1127,16 @@ def _windows_tray(stop: threading.Event) -> None:
 
 
 def spawn_gui() -> None:
-    from host_tuning.win_subprocess import popen_hidden
+    from host_tuning.win_subprocess import independent_env, popen_hidden
 
     if getattr(sys, "frozen", False):
         cmd = [os.path.abspath(sys.executable)]
     else:
         cmd = [sys.executable, os.path.join(repo_root(), "gui.py")]
+    # The window is its own copy of the app: it must keep working if this
+    # daemon stops while it is open.
+    env = independent_env()
     if sys.platform == "win32":
-        popen_hidden(cmd, close_fds=True)
+        popen_hidden(cmd, close_fds=True, env=env)
         return
-    subprocess.Popen(cmd, start_new_session=True)
+    subprocess.Popen(cmd, start_new_session=True, env=env)

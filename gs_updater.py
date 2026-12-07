@@ -519,7 +519,10 @@ def windows_update_script(target: str, source: str, backup: str, owner_pid: int)
     """PowerShell that swaps ``source`` over ``target`` once ``owner_pid`` has exited.
 
     Copy failures restore the previous exe so a bad swap cannot leave the user
-    with nothing to launch.
+    with nothing to launch. The script inherits the environment of the copy
+    being replaced, so it marks the daemon it starts as a copy of its own
+    (see ``independent_env``); without that the new exe takes itself for a
+    helper of the old one and refuses to start.
     """
     stop_names = ",".join(_ps_quote(name) for name in windows_process_names(target))
     return (
@@ -538,6 +541,7 @@ def windows_update_script(target: str, source: str, backup: str, owner_pid: int)
         "    Copy-Item -LiteralPath $backup -Destination $target -Force\n"
         "  }\n"
         "}\n"
+        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
         "Start-Process -FilePath $target -ArgumentList '--host-daemon' -WindowStyle Hidden\n"
         "Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
@@ -759,6 +763,10 @@ def apply_update(info: Dict[str, Any]) -> str:
         raise RuntimeError(
             f"In-app update is not wired for this platform. Download from {GITHUB_RELEASES_PAGE}"
         )
+    if platform == "win":
+        # The helper starts the daemon from the new file once this process has
+        # exited; restarting it here would only bring the old one back up.
+        return dest
     try:
         from host_tuning.host_daemon import restart_host_bridge_only
 
