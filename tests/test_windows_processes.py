@@ -1,9 +1,9 @@
 """Process handling that only means something on a real Windows machine.
 
-Three things are checked against real processes: asking whether a process is
-alive leaves it running, the update helper stops running copies under every
-download name and swaps the file, and a daemon started by a download made
-before 1.5.40 is recognised and stopped so the renamed exe can take over.
+Checked against real processes: asking whether a daemon is alive answers
+correctly and leaves it running, stopping the daemon ends a Companion process
+(under the current or the earlier file name) and nothing else, and the update
+helper stops running copies under every download name and swaps the file.
 """
 
 from __future__ import annotations
@@ -191,16 +191,28 @@ class RealWindowsProcessTests(unittest.TestCase):
         with open(target, "rb") as fh:
             self.assertEqual(fh.read(), new_bytes)
 
-    def test_daemon_from_an_earlier_download_is_recognised_and_stopped(self):
-        legacy = self._spawn(self._copy(OLD_STEM))
-        bystander = self._spawn(self._copy("UnrelatedBystander"))
-        self._settle(legacy, bystander)
+    def _stop_recorded(self, recorded: subprocess.Popen) -> None:
+        """Run ``stop_daemon_process`` as the renamed, built app with ``recorded`` in the PID file."""
         ours = os.path.join(self.tmp, NEW_STEM + ".exe")
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(
             hd, "daemon_command", lambda: [ours, "--host-daemon"]
-        ), mock.patch.object(hd, "_read_pid", lambda: legacy.pid):
-            self.assertEqual(hd._windows_legacy_daemon_pid(), legacy.pid)  # noqa: SLF001
+        ), mock.patch.object(hd, "_read_pid", lambda: recorded.pid):
             hd.stop_daemon_process()
+
+    def test_stop_ends_the_daemon_under_the_current_name(self):
+        daemon = self._spawn(self._copy(NEW_STEM))
+        bystander = self._spawn(self._copy("UnrelatedBystander"))
+        self._settle(daemon, bystander)
+        self._stop_recorded(daemon)
+        daemon.wait(timeout=30)
+        self.assertEqual(hd._windows_tasklist_row(daemon.pid), "")  # noqa: SLF001
+        self.assertIsNone(bystander.poll())
+
+    def test_stop_ends_a_daemon_still_running_under_the_earlier_name(self):
+        legacy = self._spawn(self._copy(OLD_STEM))
+        bystander = self._spawn(self._copy("UnrelatedBystander"))
+        self._settle(legacy, bystander)
+        self._stop_recorded(legacy)
         legacy.wait(timeout=30)
         self.assertEqual(hd._windows_tasklist_row(legacy.pid), "")  # noqa: SLF001
         self.assertIsNone(bystander.poll())
@@ -208,14 +220,23 @@ class RealWindowsProcessTests(unittest.TestCase):
     def test_unrelated_process_on_the_recorded_pid_is_not_stopped(self):
         bystander = self._spawn(self._copy("UnrelatedBystander"))
         self._settle(bystander)
-        ours = os.path.join(self.tmp, NEW_STEM + ".exe")
-        with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(
-            hd, "daemon_command", lambda: [ours, "--host-daemon"]
-        ), mock.patch.object(hd, "_read_pid", lambda: bystander.pid):
-            self.assertIsNone(hd._windows_legacy_daemon_pid())  # noqa: SLF001
-            hd.stop_daemon_process()
+        self._stop_recorded(bystander)
         time.sleep(1.0)
         self.assertIsNone(bystander.poll(), "a process that is not the Companion was stopped")
+
+    def test_python_on_the_recorded_pid_is_not_stopped_by_a_built_copy(self):
+        """A built copy never runs its daemon as python.exe; a reused PID must not cost someone a script."""
+        script = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(180)"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.procs.append(script)
+        self._settle(script)
+        self._stop_recorded(script)
+        time.sleep(1.0)
+        self.assertIsNone(script.poll(), "an unrelated python process was stopped")
 
 
 class WindowsLivenessTests(unittest.TestCase):
@@ -241,9 +262,29 @@ class WindowsLivenessTests(unittest.TestCase):
     def test_unrelated_process_on_a_recycled_pid_is_not_alive(self):
         self.assertFalse(self._alive('"notepad.exe","4242","console","1","9,000 k"'))
 
-    def test_unknown_counts_as_alive(self):
-        # tasklist could not be run: assume alive rather than thrash autostart.
-        self.assertTrue(self._alive(None))
+    def test_no_answer_counts_as_not_running(self):
+        # tasklist could not be run: nothing is known, so nothing is assumed alive
+        # (and stop_daemon_process leaves the PID alone).
+        self.assertFalse(self._alive(None))
+
+    def test_python_is_ours_only_for_a_source_checkout(self):
+        row = '"python.exe","4242","console","1","30,000 k"'
+        with mock.patch.object(sys, "frozen", False, create=True):
+            self.assertTrue(self._alive(row))
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertFalse(self._alive(row))
+
+    def test_stop_does_nothing_without_an_answer(self):
+        killed = []
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            hd.os, "kill", side_effect=lambda pid, sig: killed.append((pid, sig))
+        ), mock.patch.object(hd, "_windows_tasklist_row", lambda _pid: None), mock.patch.object(
+            hd, "_read_pid", lambda: 4242
+        ), mock.patch.object(
+            hd, "daemon_command", lambda: [r"C:\Tools\GabeSphereCompanionTool.exe", "--host-daemon"]
+        ):
+            hd.stop_daemon_process()
+        self.assertEqual(killed, [])
 
 
 if __name__ == "__main__":

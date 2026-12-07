@@ -66,54 +66,18 @@ jobs:
           uv run build_exe.py
           test -f dist/GabeSphereCompanionTool.exe
           dir dist
-      - name: What does os.kill(pid, 0) do here
-        continue-on-error: true
-        shell: bash
-        run: |
-          cat > "$RUNNER_TEMP/kill_probe.py" <<'PROBE'
-          import os, subprocess, sys, time
-
-          cmd = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe")
-          probe = (
-              "import os, sys\n"
-              "pid = int(sys.argv[1])\n"
-              "try:\n"
-              "    r = os.kill(pid, 0)\n"
-              "    print('os.kill returned', repr(r))\n"
-              "except BaseException as e:\n"
-              "    print('os.kill raised', type(e).__name__, e)\n"
-          )
-          cases = (
-              ("no console (DETACHED_PROCESS, like the windowed app)", subprocess.DETACHED_PROCESS),
-              ("no console (CREATE_NO_WINDOW)", subprocess.CREATE_NO_WINDOW),
-              ("own console (CREATE_NEW_CONSOLE)", subprocess.CREATE_NEW_CONSOLE),
-          )
-          print("python", sys.version)
-          for label, flags in cases:
-              victim = subprocess.Popen(
-                  [cmd, "/c", "ping -n 120 127.0.0.1 >nul"],
-                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                  creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-              )
-              time.sleep(2)
-              before = victim.poll()
-              out = subprocess.run(
-                  [sys.executable, "-c", probe, str(victim.pid)],
-                  stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=flags, timeout=60,
-              )
-              time.sleep(1.5)
-              after = victim.poll()
-              print("CASE:", label)
-              print("   probe exit code:", out.returncode)
-              print("   probe stdout:", out.stdout.strip())
-              print("   probe stderr:", out.stderr.strip()[-400:])
-              print("   target before:", "running" if before is None else before, "| after:", "STILL RUNNING" if after is None else "ENDED with exit code %s" % after)
-              if after is None:
-                  victim.kill()
-          PROBE
-          uv run python "$RUNNER_TEMP/kill_probe.py"
       - name: Check process handling on Windows
-        run: uv run python -m unittest discover -s tests -p "test_windows_processes.py" -v
+        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart -v
       - name: Cross-platform name tests on Windows
         continue-on-error: true
         run: uv run python -m unittest discover -s tests -p "test_download_names.py" -v
+      - name: Daemon life cycle with the real exes (v1.5.39 as released, and this build)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $tool = Join-Path $env:RUNNER_TEMP 'tool'
+          New-Item -ItemType Directory -Force $tool | Out-Null
+          Copy-Item dist/GabeSphereCompanionTool.exe $tool
+          Invoke-WebRequest -Uri 'https://github.com/trevlars/GabeSphere-Companion-Tool/releases/download/v1.5.39/GamesphereImportTool.exe' -OutFile (Join-Path $tool 'GamesphereImportTool.exe')
+          ./.github/branch-check/daemon-lifecycle.ps1 -NewExe (Join-Path $tool 'GabeSphereCompanionTool.exe') -OldExe (Join-Path $tool 'GamesphereImportTool.exe')

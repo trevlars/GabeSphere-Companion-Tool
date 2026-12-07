@@ -93,10 +93,10 @@ jobs:
           uv run build_exe.py
           test -f dist/GabeSphereCompanionTool.exe
 
-      # The updater stops running copies by name and the daemon recognises a
-      # copy saved under the earlier file name; both only mean something here.
+      # Telling whether the daemon runs, stopping it, swapping the exe during an
+      # update and the sign-in entries only mean something on a real Windows machine.
       - name: Check process handling on Windows
-        run: uv run python -m unittest discover -s tests -p "test_windows_processes.py" -v
+        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart -v
 
       - uses: actions/upload-artifact@v4
         with:

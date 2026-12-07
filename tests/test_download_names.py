@@ -410,55 +410,36 @@ class WindowsProcessNameTests(unittest.TestCase):
         self.assertNotIn("GamesphereImportTool.exe", script)
 
 
-class EarlierDownloadDaemonTests(unittest.TestCase):
-    """A daemon started by a pre-1.5.40 download runs under the earlier file name."""
+class CompanionImageNameTests(unittest.TestCase):
+    """Which Windows processes count as the Companion, going by image name."""
 
     OURS = r"C:\Tools\GabeSphereCompanionTool.exe"
 
     def _row(self, image: str, pid: int = 4242) -> str:
         return f'"{image}","{pid}","Console","1","41,220 K"'.lower()
 
-    def _pid(self, *, row, exe=OURS, platform="win32", frozen=True, pid=4242):
-        with mock.patch.object(sys, "platform", platform), mock.patch.object(
-            sys, "frozen", frozen, create=True
-        ), mock.patch.object(hd, "daemon_command", lambda: [exe, "--host-daemon"]), mock.patch.object(
-            hd, "_read_pid", lambda: pid
-        ), mock.patch.object(hd, "_windows_tasklist_row", lambda _pid: row):
-            return hd._windows_legacy_daemon_pid()  # noqa: SLF001
+    def _ours(self, image: str, *, exe: str = OURS, frozen: bool = True) -> bool:
+        with mock.patch.object(sys, "frozen", frozen, create=True), mock.patch.object(
+            hd, "daemon_command", lambda: [exe, "--host-daemon"]
+        ):
+            return hd._windows_image_is_ours(self._row(image))  # noqa: SLF001
 
-    def test_earlier_download_is_found(self):
-        self.assertEqual(self._pid(row=self._row(OLD_EXE)), 4242)
+    def test_current_and_earlier_download_names_count(self):
+        # A daemon started by a download made before 1.5.40 runs under the earlier name.
+        for image in (NEW_EXE, OLD_EXE):
+            self.assertTrue(self._ours(image), image)
 
-    def test_our_own_daemon_is_left_alone(self):
-        self.assertIsNone(self._pid(row=self._row(NEW_EXE)))
+    def test_other_programs_do_not_count(self):
+        for image in ("sunshine.exe", "notepad.exe"):
+            self.assertFalse(self._ours(image), image)
 
-    def test_unrelated_process_on_a_recycled_pid_is_left_alone(self):
-        self.assertIsNone(self._pid(row=self._row("notepad.exe")))
+    def test_renamed_copy_counts(self):
+        self.assertTrue(self._ours("My Companion.exe", exe=r"C:\x\My Companion.exe"))
 
-    def test_no_process_or_unknown(self):
-        self.assertIsNone(self._pid(row=""))
-        self.assertIsNone(self._pid(row=None))
-
-    def test_only_a_frozen_windows_copy_takes_over(self):
-        self.assertIsNone(self._pid(row=self._row(OLD_EXE), frozen=False))
-        self.assertIsNone(self._pid(row=self._row(OLD_EXE), platform="linux"))
-
-    def test_copy_still_saved_under_the_earlier_name_does_not_stop_itself(self):
-        self.assertIsNone(self._pid(row=self._row(OLD_EXE), exe=r"C:\Tools\GamesphereImportTool.exe"))
-
-    def test_own_pid_is_never_returned(self):
-        self.assertIsNone(self._pid(row=self._row(OLD_EXE), pid=os.getpid()))
-
-    def test_both_names_count_as_the_companion(self):
-        with mock.patch.object(hd, "daemon_command", lambda: [self.OURS, "--host-daemon"]):
-            for image in (NEW_EXE, OLD_EXE, "python.exe"):
-                self.assertTrue(hd._windows_image_is_ours(self._row(image)), image)  # noqa: SLF001
-            for image in ("sunshine.exe", "notepad.exe"):
-                self.assertFalse(hd._windows_image_is_ours(self._row(image)), image)  # noqa: SLF001
-
-    def test_renamed_copy_counts_as_the_companion(self):
-        with mock.patch.object(hd, "daemon_command", lambda: [r"C:\x\My Companion.exe", "--host-daemon"]):
-            self.assertTrue(hd._windows_image_is_ours(self._row("My Companion.exe")))  # noqa: SLF001
+    def test_python_counts_only_for_a_source_checkout(self):
+        self.assertTrue(self._ours("python.exe", exe=r"C:\Python312\python.exe", frozen=False))
+        self.assertTrue(self._ours("pythonw.exe", exe=r"C:\Python312\python.exe", frozen=False))
+        self.assertFalse(self._ours("python.exe"))
 
 
 if __name__ == "__main__":
