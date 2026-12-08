@@ -82,8 +82,9 @@ class ApplyWindowsUpdateTests(unittest.TestCase):
         def fake_popen_hidden(cmd, **kwargs):
             launched["cmd"] = list(cmd)
             launched["kwargs"] = kwargs
-            with open(cmd[-1], encoding="utf-8") as fh:
-                launched["script"] = fh.read()
+            with open(cmd[-1], "rb") as fh:
+                launched["bytes"] = fh.read()
+            launched["script"] = launched["bytes"].decode("utf-8-sig").replace("\r\n", "\n")
             return mock.Mock()
 
         with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(
@@ -100,6 +101,19 @@ class ApplyWindowsUpdateTests(unittest.TestCase):
         self.assertTrue(launched["kwargs"].get("console"), "PowerShell does not run a script without a console")
         self.assertIn("$ownerPid = %d\n" % os.getpid(), launched["script"])
         self.assertIn("$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n", launched["script"])
+        # Without the mark Windows PowerShell reads the file in the system code page.
+        self.assertTrue(launched["bytes"].startswith(b"\xef\xbb\xbf"))
+        self.assertIn(b"\r\n", launched["bytes"])
+
+    def test_paths_are_written_as_literal_strings(self):
+        target = "C:\\Users\\Jos\u00e9 & S\u00f8n's $HOME `x\\Tool.exe"
+        script = gs_updater.windows_update_script(target, "C:\\T\\new.exe", "", 7)
+        self.assertIn("$target = 'C:\\Users\\Jos\u00e9 & S\u00f8n''s $HOME `x\\Tool.exe'\n", script)
+        self.assertIn("$source = 'C:\\T\\new.exe'\n", script)
+        self.assertIn("$backup = ''\n", script)
+        # No double-quoted strings: PowerShell would expand "$" and the backtick in them.
+        self.assertNotIn('"', script)
+        self.assertNotIn("\\u00", script)
 
     def test_helper_lets_the_closing_app_finish_before_stopping_copies(self):
         lines = gs_updater.windows_update_script(self.exe, "new.exe", "", 4242).splitlines()

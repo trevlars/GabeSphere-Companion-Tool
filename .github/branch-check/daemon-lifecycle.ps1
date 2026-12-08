@@ -364,31 +364,35 @@ if ($Phase -eq 'probe') {
     [pscustomobject]@{ Name = 'as-built';                Extra = @('--linger', '6') },
     [pscustomobject]@{ Name = 'no-reset';                Extra = @('--linger', '6', '--no-reset') },
     [pscustomobject]@{ Name = 'no-console';              Extra = @('--linger', '6', '--flags', 'none') },
-    [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() }
+    [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() },
+    [pscustomobject]@{ Name = 'awkward-folder';          Extra = @('--linger', '6') }
   )
+  # A folder name with letters outside ASCII, an apostrophe, "&" and "$" (built from codes so this file stays ASCII).
+  $awkward = 'probe-Jos' + [char]0xE9 + ' & S' + [char]0xF8 + "n's " + '$x'
   $results = [ordered]@{}
   foreach ($case in $cases) {
     $mode = $case.Name
     Say "===== in-app update through a real one-file app: $mode ====="
     Reset-All
     Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    $dir = Join-Path $env:RUNNER_TEMP "probe-$mode"
-    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $dir | Out-Null
+    $dir = Join-Path $env:RUNNER_TEMP $(if ($mode -eq 'awkward-folder') { $awkward } else { "probe-$mode" })
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $app = Join-Path $dir 'GabeSphereCompanionTool.exe'
-    Copy-Item $ProbeExe $app
+    Copy-Item -LiteralPath $ProbeExe -Destination $app
+    Say ("app under test: {0}" -f $app)
     $env:GS_PROBE_LOG = Join-Path $dir 'probe.log'
     $env:GS_PROBE_HELPER_LOG = Join-Path $dir 'helper.log'
     Invoke-Tool $app (@($url, "$size") + @($case.Extra)) 90
     $appPid = 0
-    if (Test-Path $env:GS_PROBE_LOG) {
-      $first = Get-Content $env:GS_PROBE_LOG | Where-Object { $_ -match '^pid (\d+),' } | Select-Object -First 1
+    if (Test-Path -LiteralPath $env:GS_PROBE_LOG) {
+      $first = Get-Content -LiteralPath $env:GS_PROBE_LOG | Where-Object { $_ -match '^pid (\d+),' } | Select-Object -First 1
       if ($first -match '^pid (\d+),') { $appPid = [int]$Matches[1] }
     }
     Show-Helper 'just after the app closed' $appPid
     # Wait for the swap (by size; reading the file here could get in the helper's way).
     $deadline = (Get-Date).AddSeconds(40)
-    while ((Get-Date) -lt $deadline -and (Get-Item $app).Length -ne $size) { Start-Sleep -Seconds 1 }
+    while ((Get-Date) -lt $deadline -and (Get-Item -LiteralPath $app).Length -ne $size) { Start-Sleep -Seconds 1 }
     Show-Helper 'after waiting for the swap' $appPid
     # Then for the daemon to listen, or for a message box.
     $boxes = @()
@@ -400,10 +404,10 @@ if ($Phase -eq 'probe') {
     }
     $null = Show-State "$mode, at the end" -Procs
     Show-Helper 'at the end' $appPid
-    $swapped = (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
+    $swapped = (Get-FileHash -LiteralPath $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
     $listening = @(Get-Listeners).Count
     foreach ($f in @($env:GS_PROBE_LOG, $env:GS_PROBE_HELPER_LOG)) {
-      if (Test-Path $f) { Get-Content $f | ForEach-Object { Write-Host ("         {0}: {1}" -f (Split-Path $f -Leaf), $_) } }
+      if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f | ForEach-Object { Write-Host ("         {0}: {1}" -f (Split-Path $f -Leaf), $_) } }
       else { Write-Host ("         {0}: (not written)" -f (Split-Path $f -Leaf)) }
     }
     Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | ForEach-Object {
@@ -418,6 +422,7 @@ if ($Phase -eq 'probe') {
   Check 'as built: the daemon the helper starts comes up and listens' ($results['as-built'].Listening -ge 1)
   Check 'as built: no message box' (@($results['as-built'].Boxes).Count -eq 0)
   Check 'as built, app closing at once: swapped and listening' ($results['as-built-closes-at-once'].Swapped -and $results['as-built-closes-at-once'].Listening -ge 1)
+  Check 'as built, awkward folder name: swapped and listening, no message box' ($results['awkward-folder'].Swapped -and $results['awkward-folder'].Listening -ge 1 -and @($results['awkward-folder'].Boxes).Count -eq 0)
   foreach ($k in $results.Keys) {
     Say ("SUMMARY probe {0}: swapped = {1}; listening = {2}; boxes = {3}" -f $k, $results[$k].Swapped, $results[$k].Listening, @($results[$k].Boxes).Count)
   }

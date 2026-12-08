@@ -95,7 +95,7 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP 'probe-work'
           uv run python -m PyInstaller --noconfirm --onefile --noconsole --name update-probe --paths . --distpath $out --workpath $work --specpath $work .github/branch-check/update_probe.py
           Get-ChildItem $out | Format-Table Name, Length
-      - name: "Real exe: in-app update through a one-file app, four cases"
+      - name: "Real exe: in-app update through a one-file app, five cases"
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 14

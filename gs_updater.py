@@ -489,6 +489,12 @@ def check_for_update() -> Dict[str, Any]:
     return out
 
 
+# Windows PowerShell reads a script that has no byte-order mark in the system
+# code page, which garbles a path that is not plain ASCII (a user folder such
+# as C:\Users\José, where the download and the backup are kept).
+WINDOWS_SCRIPT_ENCODING = "utf-8-sig"
+
+
 def _ps_quote(value: str) -> str:
     """Single-quoted PowerShell literal."""
     return "'" + value.replace("'", "''") + "'"
@@ -527,9 +533,10 @@ def windows_update_script(target: str, source: str, backup: str, owner_pid: int)
     stop_names = ",".join(_ps_quote(name) for name in windows_process_names(target))
     return (
         "$ErrorActionPreference = 'Stop'\n"
-        f"$target = {json.dumps(target)}\n"
-        f"$source = {json.dumps(source)}\n"
-        f"$backup = {json.dumps(backup)}\n"
+        # Literal strings: a path may hold "$", a backtick or letters outside ASCII.
+        f"$target = {_ps_quote(target)}\n"
+        f"$source = {_ps_quote(source)}\n"
+        f"$backup = {_ps_quote(backup)}\n"
         f"$ownerPid = {int(owner_pid)}\n"
         "while (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }\n"
         # The closing app's loader is still removing its unpacked files; give it
@@ -585,7 +592,7 @@ def apply_windows_update(asset: Dict[str, Any]) -> str:
     except OSError:
         backup = ""
     ps1 = os.path.join(tmp_dir, "apply-update.ps1")
-    with open(ps1, "w", encoding="utf-8", newline="\r\n") as fh:
+    with open(ps1, "w", encoding=WINDOWS_SCRIPT_ENCODING, newline="\r\n") as fh:
         fh.write(windows_update_script(target, new_exe, backup, os.getpid()))
     # PowerShell needs a console to run the script, hidden or not.
     popen_hidden(windows_helper_command(ps1), close_fds=True, console=True)

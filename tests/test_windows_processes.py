@@ -88,12 +88,13 @@ class RealWindowsProcessTests(unittest.TestCase):
     def _powershell(self, script: str) -> subprocess.CompletedProcess:
         path = os.path.join(self.tmp, "run.ps1")
         # Same encoding and line endings as the real helper.
-        with open(path, "w", encoding="utf-8", newline="\r\n") as fh:
+        with open(path, "w", encoding=gs_updater.WINDOWS_SCRIPT_ENCODING, newline="\r\n") as fh:
             fh.write(script)
         return subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=180,
         )
 
@@ -190,6 +191,31 @@ class RealWindowsProcessTests(unittest.TestCase):
         self.assertIn("HELPER-DONE", ran.stdout, ran.stderr)
         with open(target, "rb") as fh:
             self.assertEqual(fh.read(), new_bytes)
+
+    def test_update_helper_copes_with_a_folder_name_powershell_could_misread(self):
+        """A user folder with letters outside ASCII, "$", a backtick or an apostrophe."""
+        folder = "Jos\u00e9 & S\u00f8n's $HOME `x"
+        target = self._copy(NEW_STEM, subdir=folder)
+        source = os.path.join(self.tmp, folder, "incoming", NEW_STEM + ".exe")
+        os.makedirs(os.path.dirname(source))
+        with open(self.cmd_exe, "rb") as fh:
+            new_bytes = fh.read() + b"\0GABESPHERE-NEW-BUILD"
+        with open(source, "wb") as fh:
+            fh.write(new_bytes)
+        backup = os.path.join(self.tmp, folder, "incoming", "previous.exe")
+        shutil.copy2(target, backup)
+        owner = subprocess.Popen([self.cmd_exe, "/c", "exit 0"])
+        owner.wait(timeout=30)
+        script = gs_updater.windows_update_script(target, source, backup, owner.pid).replace(
+            "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n",
+            "'HELPER-DONE'\n",
+        )
+        ran = self._powershell(script)
+        self.assertEqual(ran.returncode, 0, "stdout: %s\nstderr: %s" % (ran.stdout, ran.stderr))
+        self.assertIn("HELPER-DONE", ran.stdout, ran.stderr)
+        with open(target, "rb") as fh:
+            self.assertEqual(fh.read(), new_bytes, "the new file did not replace the old one")
+        self.assertFalse(os.path.exists(source))
 
     def _stop_recorded(self, recorded: subprocess.Popen) -> None:
         """Run ``stop_daemon_process`` as the renamed, built app with ``recorded`` in the PID file."""
