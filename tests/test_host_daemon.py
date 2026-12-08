@@ -46,7 +46,7 @@ class HostDaemonArtifactTests(unittest.TestCase):
         self.assertNotIn("systemctl", text)
 
     def test_windows_task_xml_hidden_restart(self):
-        xml = hd.windows_task_xml(r"C:\GamesphereImportTool.exe", "--host-daemon")
+        xml = hd.windows_task_xml(r"C:\GabeSphereCompanionTool.exe", "--host-daemon")
         self.assertIn("<Hidden>true</Hidden>", xml)
         self.assertIn("<RestartOnFailure>", xml)
         self.assertIn("<Interval>PT2M</Interval>", xml)

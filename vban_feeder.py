@@ -307,6 +307,11 @@ def start_feeder_detached(log: Optional[LogFn] = None) -> bool:
     if log:
         log(f"Starting VBAN feeder: {feeder_command_line()}")
     kwargs = {}
+    if getattr(sys, "frozen", False):
+        # The feeder outlives the app that starts it, so a built copy has to
+        # unpack its own files (host_tuning.win_subprocess.independent_env;
+        # repeated here because this module runs without that package).
+        kwargs["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     if sys.platform == "win32":
         flags = 0
         flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
@@ -377,6 +382,48 @@ def unregister_autostart(log: Optional[LogFn] = None) -> None:
     except Exception as exc:
         if log:
             log(f"Could not remove autostart: {exc}")
+
+
+def repoint_autostart(log: Optional[LogFn] = None) -> bool:
+    """Point an existing logon entry at this copy if it launches another file.
+
+    Only a built copy does this, and only when the entry already exists: a copy
+    saved under a new file name or in a new folder would otherwise leave the
+    feeder starting from the old file, or not at all once that file is deleted.
+    Returns True when the entry was rewritten.
+    """
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    wanted = feeder_command_line()
+    try:
+        import winreg
+
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                0,
+                winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
+            )
+        except FileNotFoundError:
+            return False  # no Run key yet, so no entry either
+        try:
+            try:
+                current, _kind = winreg.QueryValueEx(key, RUN_VALUE_NAME)
+            except FileNotFoundError:
+                return False
+            if str(current).strip().lower() == wanted.strip().lower():
+                return False
+            winreg.SetValueEx(key, RUN_VALUE_NAME, 0, winreg.REG_SZ, wanted)
+        finally:
+            winreg.CloseKey(key)
+        if log:
+            log(f"Logon autostart ({RUN_VALUE_NAME}) now starts this copy.")
+        return True
+    except Exception as exc:
+        if log:
+            log(f"Could not update autostart: {exc}")
+        return False
 
 
 # --- WASAPI (Windows) -------------------------------------------------------

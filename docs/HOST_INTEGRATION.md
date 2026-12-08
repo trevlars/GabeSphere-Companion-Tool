@@ -151,7 +151,7 @@ gamesphere-import --library-sync --no-restart
 
 about every 15 minutes (and a few minutes after boot). `--no-restart` means Sunshine is never bounced mid-stream; new tiles appear in `apps.json` and show up after the next safe host reload / client refresh. Status: `gamesphere-import --library-sync-status`. Opt out: `GAMESPHERE_AUTO_SYNC=0`, or toggle **Auto-sync** in the Decky plugin.
 
-**Windows Task Scheduler:** run `GamesphereImportTool.exe` or `uv run main.py --library-sync --no-restart` periodically after login.
+**Windows Task Scheduler:** run `GabeSphereCompanionTool.exe` or `uv run main.py --library-sync --no-restart` periodically after login.
 
 ---
 
@@ -167,7 +167,7 @@ Ship that one-liner in post-install, first-boot, or add a distro package that in
 
 **Windows installer:**
 
-Bundle `GamesphereImportTool.exe` from [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases). GUI host selector sets `HOST=sunshine|apollo`.
+Bundle `GabeSphereCompanionTool.exe` from [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases). GUI host selector sets `HOST=sunshine|apollo`.
 
 ---
 
@@ -203,7 +203,7 @@ Import GUI ≠ host daemon. Closing the wizard or a one-shot import must not dro
 | OS | How it stays alive |
 |----|--------------------|
 | **Linux** (SteamOS / desktop / Game Mode) | systemd **user** unit `gamesphere-host-bridge.service` (`Restart=always`, journal). Linger so it starts in Game Mode / after reboot without a terminal. Flatpak: host unit runs `flatpak run … --host-bridge` (`--share=network` + background portal talk-names so UPnP + UDP 48020 work). |
-| **Windows** | Not a Windows Service (elevation + session isolation). **Task Scheduler** logon task `GameSphereHostBridge` (hidden, restart on failure) + HKCU Run fallback + hidden tray. Same `GamesphereImportTool.exe --host-daemon`. |
+| **Windows** | Not a Windows Service (elevation + session isolation). **Task Scheduler** logon task `GameSphereHostBridge` (hidden, restart on failure) + HKCU Run fallback + hidden tray. Same `GabeSphereCompanionTool.exe --host-daemon`. |
 | **macOS** | CLI-only; `--host-daemon-install` writes LaunchAgent `io.github.trevlars.gamesphere-host-bridge` (`KeepAlive`). No `.app` is shipped. |
 
 Installers (`install-linux.sh`, `install-flatpak.sh`, Windows GUI first launch / `--host-daemon-install`) enable this by default. Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0`.

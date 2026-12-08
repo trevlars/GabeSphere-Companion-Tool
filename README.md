@@ -1,7 +1,5 @@
 # GabeSphere Companion Tool
 
-Install names are unchanged from earlier versions: `gamesphere-import`, Flatpak `io.github.trevlars.GamesphereImportTool`, Windows `GamesphereImportTool.exe`.
-
 Desktop companion for **[GabeSphere](https://www.gabesphere.com)** on iOS, iPadOS, and tvOS — and any Moonlight client — when you stream from a **Sunshine** or **Apollo** PC. It fills your host with games and cover art, then keeps the PC paired for invites, couch co-op, voice, and session features.
 
 <p align="center">
@@ -17,7 +15,7 @@ Desktop companion for **[GabeSphere](https://www.gabesphere.com)** on iOS, iPadO
 <p align="center">
   <img src="assets/readme-screenshot.png" alt="GabeSphere Companion Tool on Windows" width="720">
   <br>
-  <sub><b>Windows</b> — download <code>GamesphereImportTool.exe</code>, run as administrator, click <b>Run importer</b>.</sub>
+  <sub><b>Windows</b> — download <code>GabeSphereCompanionTool.exe</code>, run as administrator, click <b>Run importer</b>.</sub>
 </p>
 
 ---
@@ -46,13 +44,15 @@ You run **Sunshine**, **Apollo**, **Vibeshine**, or **Vibepollo** on a Windows o
 
 ## Quick install
 
+The download files took the GabeSphere name in 1.5.40. Commands, services and settings on the PC keep the names earlier versions installed (`gamesphere-import`, `gamesphere-host-bridge.service`, `GAMESPHERE_*`), so an existing setup keeps working. Coming from 1.5.39 or earlier: see [Updates](docs/USER-GUIDE.md#updates).
+
 ### Windows
 
-1. [Download `GamesphereImportTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
+1. [Download `GabeSphereCompanionTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
 2. **Right-click → Run as administrator** (writes under Program Files).
 3. Pick **Sunshine** or **Apollo**, click **Run importer**.
 
-The host daemon registers at logon automatically. Closing the wizard does not stop it. Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0` or `GamesphereImportTool.exe --host-daemon-uninstall`.
+The host daemon registers at logon automatically. Closing the wizard does not stop it. Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0` or `GabeSphereCompanionTool.exe --host-daemon-uninstall`.
 
 ### Linux — Flatpak (recommended)
 
@@ -70,9 +70,9 @@ curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest
 ### Linux — AppImage (portable, no daemon)
 
 ```bash
-curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GameSphere-Import-Tool-x86_64.AppImage -O
-chmod +x GameSphere-Import-Tool-x86_64.AppImage
-./GameSphere-Import-Tool-x86_64.AppImage
+curl -fsSL https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest/download/GabeSphere-Companion-Tool-x86_64.AppImage -O
+chmod +x GabeSphere-Companion-Tool-x86_64.AppImage
+./GabeSphere-Companion-Tool-x86_64.AppImage
 ```
 
 Use Flatpak or the shell installer for the full stack (daemon, linger, auto-update timer).
@@ -93,7 +93,7 @@ The **host daemon** is the always-on piece. The import GUI is only needed when y
 
 | Platform | Default autostart | Check status |
 |----------|-------------------|--------------|
-| **Windows** | Task Scheduler + tray (`--host-daemon-install` on first run) | `GamesphereImportTool.exe --host-daemon-status` |
+| **Windows** | Task Scheduler + tray (`--host-daemon-install` on first run) | `GabeSphereCompanionTool.exe --host-daemon-status` |
 | **Linux** | `gamesphere-host-bridge.service` (user systemd + linger) | `systemctl --user status gamesphere-host-bridge.service` |
 | **macOS** | LaunchAgent via `--host-daemon-install` | `gamesphere-import --host-daemon-status` |
 

@@ -1,6 +1,6 @@
 # PyInstaller spec for GabeSphere Companion Tool (Windows .exe)
-# Build on Windows: pyinstaller GamesphereImportTool.spec
-# Or: uv run pyinstaller GamesphereImportTool.spec
+# Build on Windows: pyinstaller GabeSphereCompanionTool.spec
+# Or: uv run pyinstaller GabeSphereCompanionTool.spec
 
 import sys
 
@@ -113,7 +113,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='GamesphereImportTool',
+    name='GabeSphereCompanionTool',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

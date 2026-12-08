@@ -4,6 +4,28 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.40] — 2026-12-07
+
+### Changed
+- **Download files carry the GabeSphere name.** The Windows app is `GabeSphereCompanionTool.exe`, the AppImage is `GabeSphere-Companion-Tool-x86_64.AppImage`, and the Flatpak bundle is `GabeSphere-Companion-Tool.flatpak`. `install-linux.sh` and `install-flatpak.sh` keep their names.
+- **A release attaches five files instead of eleven.** The Flatpak installer reads its helper scripts and systemd units from the tagged source, so they are no longer attached as loose files.
+- **Names on an installed PC are unchanged**: the `gamesphere-import` command, the `gamesphere-*` services and scripts, `GAMESPHERE_*` settings, config and log folders, and the Flatpak app ID.
+- **A Windows update stops every running copy first**, whatever file name it was saved under, so a daemon from another copy cannot keep the file locked during the swap.
+- **The Windows mic feeder's sign-in entry follows the copy you run**, as the host daemon's already did. A copy saved under a new name or in another folder no longer leaves the feeder starting from the old file.
+
+### Fixed
+- **Windows: Check for updates did not install the new version.** The app downloaded it and closed, but the helper script that swaps the file did not run, because it was started without a console; the old version stayed in place. The helper now gets a hidden console and runs. It waits for the app to close, stops the other running copies, puts the new file in place (trying again while Windows still holds the old one open), then starts the host daemon again, and the mic feeder if it was running. It notes what it did in `%LOCALAPPDATA%\GameSphere\logs\update.log`. The update messages now say what happens: the app closes, and you open it again yourself.
+- **Windows: a “Failed to remove temporary directory” warning** some seconds after the app had started the host daemon. The daemon was started as a helper of the app, sharing the files the app unpacks for itself, which the app then could not remove when it closed. The daemon, the mic feeder and the window opened from the tray icon now start as copies of their own.
+- **Windows: the tool could not tell that its host daemon was already running.** The check it used always fails on Windows, so each time the app opened it started the daemon again beside the ones already running, and removing the daemon's autostart left every daemon running. The tool now reads the Windows process list: opening the app starts a daemon only when none is on record, and removing the autostart stops the daemon on record.
+
+### Known issues
+- **Windows: two host daemons can be running.** The scheduled task and the Run entry each start one at sign-in, and the first setup starts two as well. Removing the autostart stops the one on record; the other runs until the PC restarts or you end it in Task Manager.
+
+### Coming from 1.5.39 or earlier
+- **Windows:** older copies look for the previous file name and cannot update themselves to this release. Download `GabeSphereCompanionTool.exe` into the folder that holds the old `.exe` (its `.env` settings file lives there), run it once, then restart the PC. The daemon from the old copy keeps running until that restart; afterwards the old `.exe` can be deleted.
+- **Flatpak:** run the Flatpak install command once. It replaces the app in place and refreshes the update timer, which looked for the previous bundle name.
+- **Shell installer and AppImage:** these update on their own. An AppImage keeps the file name it was saved under.
+
 ## [1.5.39] — 2026-12-07
 
 ### Changed

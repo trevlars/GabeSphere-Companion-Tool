@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ntpath
 import os
 import signal
 import subprocess
@@ -25,6 +26,16 @@ TASK_NAME = "GameSphereHostBridge"
 RUN_VALUE_NAME = "GameSphereHostBridge"
 LAUNCH_LABEL = "io.github.trevlars.gamesphere-host-bridge"
 FLATPAK_ID = "io.github.trevlars.GamesphereImportTool"
+
+# Windows download names: current, then those used before 1.5.40. Kept in step
+# with gs_version by tests; repeated here so this module loads on its own.
+WINDOWS_EXE_NAME = "GabeSphereCompanionTool.exe"
+WINDOWS_EXE_LEGACY_NAMES = ("GamesphereImportTool.exe",)
+
+# How long spawn_detached waits to see the daemon it started, and how often it
+# looks: (seconds, interval). A built copy unpacks itself before it starts.
+SPAWN_CONFIRM_SOURCE = (2.0, 0.2)
+SPAWN_CONFIRM_BUILT = (30.0, 0.5)
 
 # Process names we must never taskkill / systemctl restart from this module.
 SUNSHINE_NAMES = (
@@ -95,12 +106,15 @@ def _read_pid() -> Optional[int]:
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    if sys.platform == "win32":
+        # os.kill(pid, 0) is no liveness probe on Windows. Signal 0 is
+        # CTRL_C_EVENT there and the call fails for a process outside the
+        # caller's console, so a running daemon always looked stopped.
+        return _windows_pid_is_ours(pid)
     try:
         os.kill(pid, 0)
     except OSError:
         return False
-    if sys.platform == "win32":
-        return _windows_pid_is_ours(pid)
     try:
         with open(f"/proc/{pid}/cmdline", "r", encoding="utf-8", errors="ignore") as fh:
             cmdline = fh.read()
@@ -113,12 +127,20 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _windows_pid_is_ours(pid: int) -> bool:
-    """Confirm a live PID is actually the Companion daemon.
+    """Is ``pid`` a running Companion process, going by the task list?
 
     Windows recycles PIDs, so a stale host-bridge.pid could otherwise make
     ``is_running()`` true for an unrelated process — leaving the bridge down
-    while autostart repair was skipped.
+    while autostart repair was skipped. No answer from tasklist counts as not
+    running for the same reason, and so that ``stop_daemon_process`` only ever
+    ends a process it has identified.
     """
+    row = _windows_tasklist_row(pid)
+    return bool(row) and _windows_image_is_ours(row)
+
+
+def _windows_tasklist_row(pid: int) -> Optional[str]:
+    """Lower-cased ``tasklist`` row for ``pid``: '' if no such process, None if unknown."""
     try:
         from host_tuning.win_subprocess import run_hidden
 
@@ -129,13 +151,25 @@ def _windows_pid_is_ours(pid: int) -> bool:
             timeout=10,
         )
     except Exception:
-        return True  # cannot verify — assume alive rather than thrash autostart
+        return None
     out = (listed.stdout or "").strip().lower()
     if not out or "no tasks" in out:
-        return False
-    expected = os.path.basename(daemon_command()[0]).lower()
-    # Source checkouts run python.exe; frozen builds run our own exe.
-    return expected in out or "python" in out
+        return ""
+    return out
+
+
+def _windows_image_is_ours(tasklist_row: str) -> bool:
+    """Is this ``tasklist`` row a Companion process?
+
+    A source checkout runs python.exe. A built copy runs its own exe, under
+    whatever name this copy has, the current download name, or the name used
+    before 1.5.40 — a daemon started by an earlier download is still ours.
+    """
+    row = (tasklist_row or "").lower()
+    if "python" in row and not getattr(sys, "frozen", False):
+        return True
+    names = [ntpath.basename(daemon_command()[0]), WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES]
+    return any(name.lower() in row for name in names if name)
 
 
 def argv_touches_sunshine(argv: Sequence[str]) -> bool:
@@ -544,7 +578,7 @@ def install_windows() -> Dict[str, Any]:
             "ok": False,
             "error": "host_daemon_exe_missing",
             "exe": exe,
-            "hint": "Reinstall GamesphereImportTool.exe or run --host-daemon-uninstall to stop broken autostart.",
+            "hint": f"Reinstall {WINDOWS_EXE_NAME} or run --host-daemon-uninstall to stop broken autostart.",
         }
     # Skip re-registering only when the task is present *and* still points at
     # this exe, so an updated/moved install repairs its own autostart.
@@ -567,6 +601,13 @@ def install_windows() -> Dict[str, Any]:
     results["task_output"] = task_msg
     spawned = spawn_detached() if not is_running() else False
     results["spawned"] = spawned
+    try:
+        # The mic feeder has its own logon entry; keep it on the same copy.
+        from vban_feeder import repoint_autostart
+
+        results["mic_feeder_repointed"] = repoint_autostart()
+    except Exception as exc:
+        logging.debug("mic feeder autostart check skipped: %s", exc)
     try:
         from host_tuning import host_stack
 
@@ -723,11 +764,15 @@ def spawn_detached() -> bool:
     if exe and os.path.isabs(exe) and not os.path.exists(exe):
         logging.warning("host daemon not spawned — missing executable %s", exe)
         return False
+    from host_tuning.win_subprocess import independent_env
+
     kwargs: Dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "close_fds": True,
+        # The daemon outlives the app that starts it.
+        "env": independent_env(),
     }
     if sys.platform == "win32":
         from host_tuning.win_subprocess import hidden_creationflags, hidden_startupinfo
@@ -743,8 +788,11 @@ def spawn_detached() -> bool:
         return False
     # Confirm it actually stayed up; reporting success for a process that died
     # immediately made the bridge look enabled with nothing on TCP 47998.
-    for _ in range(10):
-        time.sleep(0.2)
+    wait_s, step_s = SPAWN_CONFIRM_BUILT if getattr(sys, "frozen", False) else SPAWN_CONFIRM_SOURCE
+    # Half a step of slack, so rounding cannot add a look past wait_s.
+    give_up = time.monotonic() + wait_s - step_s / 2
+    while time.monotonic() < give_up:
+        time.sleep(step_s)
         if proc.poll() is not None:
             logging.warning(
                 "host daemon exited immediately (code %s) — autostart not healthy",
@@ -1079,13 +1127,16 @@ def _windows_tray(stop: threading.Event) -> None:
 
 
 def spawn_gui() -> None:
-    from host_tuning.win_subprocess import popen_hidden
+    from host_tuning.win_subprocess import independent_env, popen_hidden
 
     if getattr(sys, "frozen", False):
         cmd = [os.path.abspath(sys.executable)]
     else:
         cmd = [sys.executable, os.path.join(repo_root(), "gui.py")]
+    # The window is its own copy of the app: it must keep working if this
+    # daemon stops while it is open.
+    env = independent_env()
     if sys.platform == "win32":
-        popen_hidden(cmd, close_fds=True)
+        popen_hidden(cmd, close_fds=True, env=env)
         return
-    subprocess.Popen(cmd, start_new_session=True)
+    subprocess.Popen(cmd, start_new_session=True, env=env)

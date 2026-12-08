@@ -41,7 +41,7 @@ fi
 VER="${GAMESPHERE_VERSION:-1.0.0}"
 VER="${VER#v}"
 TAG="${GAMESPHERE_IMPORT_REF:-v${VER}}"
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$VER" "$APPIMAGETOOL" "$APPDIR" "$OUT/GameSphere-Import-Tool-x86_64.AppImage"
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$VER" "$APPIMAGETOOL" "$APPDIR" "$OUT/GabeSphere-Companion-Tool-x86_64.AppImage"
 
 echo "==> Flatpak bundle"
 rm -rf "$STAGE" "$ROOT/build/flatpak-repo" "$ROOT/build/flatpak-build"
@@ -58,10 +58,10 @@ flatpak-builder --force-clean --user --install-deps-from=flathub \
   "$STAGE/manifest.yml"
 
 flatpak build-bundle "$ROOT/build/flatpak-repo" \
-  "$OUT/io.github.trevlars.GamesphereImportTool.flatpak" \
+  "$OUT/GabeSphere-Companion-Tool.flatpak" \
   io.github.trevlars.GamesphereImportTool \
   stable
 
 echo "==> Built:"
-ls -la "$OUT/gamesphere-import" "$OUT/GameSphere-Import-Tool-x86_64.AppImage" \
-  "$OUT/io.github.trevlars.GamesphereImportTool.flatpak"
+ls -la "$OUT/gamesphere-import" "$OUT/GabeSphere-Companion-Tool-x86_64.AppImage" \
+  "$OUT/GabeSphere-Companion-Tool.flatpak"

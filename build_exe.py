@@ -20,7 +20,7 @@ def main():
         print("  or: pip install pyinstaller")
         sys.exit(1)
     PyInstaller.__main__.run([
-        "GamesphereImportTool.spec",
+        "GabeSphereCompanionTool.spec",
     ])
 
 if __name__ == "__main__":

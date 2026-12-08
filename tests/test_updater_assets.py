@@ -20,6 +20,16 @@ def _asset(name: str) -> dict:
 
 class WindowsAssetPickTests(unittest.TestCase):
     def test_exact_name_is_picked(self):
+        assets = [_asset("notes.txt"), _asset("GabeSphereCompanionTool.exe")]
+        picked = gs_updater.pick_asset(assets, "win")
+        self.assertEqual(picked["name"], "GabeSphereCompanionTool.exe")
+
+    def test_current_name_wins_over_the_earlier_one(self):
+        assets = [_asset("GamesphereImportTool.exe"), _asset("GabeSphereCompanionTool.exe")]
+        picked = gs_updater.pick_asset(assets, "win")
+        self.assertEqual(picked["name"], "GabeSphereCompanionTool.exe")
+
+    def test_earlier_name_is_still_picked_from_an_older_release(self):
         assets = [_asset("notes.txt"), _asset("GamesphereImportTool.exe")]
         picked = gs_updater.pick_asset(assets, "win")
         self.assertEqual(picked["name"], "GamesphereImportTool.exe")
