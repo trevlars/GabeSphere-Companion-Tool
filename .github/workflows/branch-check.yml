@@ -95,6 +95,12 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP 'probe-work'
           uv run python -m PyInstaller --noconfirm --onefile --noconsole --name update-probe --paths . --distpath $out --workpath $work --specpath $work .github/branch-check/update_probe.py
           Get-ChildItem $out | Format-Table Name, Length
+      - name: "Real exe: in-app update through a one-file app, five cases"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 14
+        shell: pwsh
+        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase probe -NewExe (Resolve-Path dist/GabeSphereCompanionTool.exe).Path -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe') -ProbeExe (Join-Path $env:RUNNER_TEMP 'probe-dist/update-probe.exe')
       - name: "Real exe: this build, opened three times, then uninstalled"
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -113,12 +119,6 @@ jobs:
         timeout-minutes: 7
         shell: pwsh
         run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase update -NewExe (Join-Path $env:RUNNER_TEMP 'tool/GabeSphereCompanionTool.exe') -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe')
-      - name: "Real exe: in-app update through a one-file app, without and with the reset"
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 9
-        shell: pwsh
-        run: ./.github/branch-check/daemon-lifecycle.ps1 -Phase probe -NewExe (Resolve-Path dist/GabeSphereCompanionTool.exe).Path -OldExe (Join-Path $env:RUNNER_TEMP 'tool/GamesphereImportTool.exe') -ProbeExe (Join-Path $env:RUNNER_TEMP 'probe-dist/update-probe.exe')
       - name: "Real exe: v1.5.39 as released, opened three times, then uninstalled"
         if: ${{ !cancelled() }}
         continue-on-error: true

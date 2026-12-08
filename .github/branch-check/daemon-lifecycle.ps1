@@ -346,50 +346,81 @@ if ($Phase -eq 'update') {
   Check 'the downloaded copy was cleaned up' (-not (Test-Path $src))
 }
 
+# What the helper script is doing right now: is it running, and who holds the app's old process ID.
+function Show-Helper([string]$when, [int]$appPid) {
+  $helpers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*apply-update.ps1*' })
+  $holder = if ($appPid -gt 0) { Get-Process -Id $appPid -ErrorAction SilentlyContinue } else { $null }
+  Say ("HELPER {0}: helper script processes = {1}; process now holding the app's ID {2} = {3}" -f $when, $helpers.Count, $appPid, $(if ($holder) { $holder.ProcessName } else { 'none' }))
+}
+
 if ($Phase -eq 'probe') {
   # The in-app update as the app really does it: a one-file windowed app downloads the new
-  # exe, launches the helper script and exits; the helper swaps the file and starts the
-  # daemon. "control" takes the reset line out of the helper, which is how 1.5.39 did it.
+  # exe, launches the helper script and closes; the helper swaps the file and starts the
+  # daemon. Each case below changes one thing.
   $wantedHash = (Get-FileHash $NewExe -Algorithm SHA256).Hash
   $url = ([Uri]$NewExe).AbsoluteUri
   $size = (Get-Item $NewExe).Length
-  $results = @{}
-  foreach ($mode in 'control', 'fixed') {
+  $cases = @(
+    [pscustomobject]@{ Name = 'as-built';            Extra = @('--linger', '6') },
+    [pscustomobject]@{ Name = 'no-reset';            Extra = @('--linger', '6', '--no-reset') },
+    [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() },
+    [pscustomobject]@{ Name = 'console-closes-at-once';  Extra = @('--flags', 'console') },
+    [pscustomobject]@{ Name = 'console';             Extra = @('--linger', '6', '--flags', 'console') }
+  )
+  $results = [ordered]@{}
+  foreach ($case in $cases) {
+    $mode = $case.Name
     Say "===== in-app update through a real one-file app: $mode ====="
     Reset-All
+    Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     $dir = Join-Path $env:RUNNER_TEMP "probe-$mode"
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $dir | Out-Null
     $app = Join-Path $dir 'GabeSphereCompanionTool.exe'
     Copy-Item $ProbeExe $app
     $env:GS_PROBE_LOG = Join-Path $dir 'probe.log'
-    $probeArgs = @($url, "$size")
-    if ($mode -eq 'control') { $probeArgs += '--no-reset' }
-    Invoke-Tool $app $probeArgs 90
-    if (Test-Path $env:GS_PROBE_LOG) { Get-Content $env:GS_PROBE_LOG | ForEach-Object { Write-Host "         probe: $_" } } else { Say 'probe wrote no log' }
-    # Wait for the swap, then for a daemon to listen or a message box to appear.
-    $deadline = (Get-Date).AddSeconds(60)
-    while ((Get-Date) -lt $deadline -and (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -ne $wantedHash) { Start-Sleep -Seconds 1 }
-    $swapped = (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
+    $env:GS_PROBE_HELPER_LOG = Join-Path $dir 'helper.log'
+    Invoke-Tool $app (@($url, "$size") + @($case.Extra)) 90
+    $appPid = 0
+    if (Test-Path $env:GS_PROBE_LOG) {
+      $first = Get-Content $env:GS_PROBE_LOG | Where-Object { $_ -match '^pid (\d+),' } | Select-Object -First 1
+      if ($first -match '^pid (\d+),') { $appPid = [int]$Matches[1] }
+    }
+    Show-Helper 'just after the app closed' $appPid
+    # Wait for the swap (by size; reading the file here could get in the helper's way).
+    $deadline = (Get-Date).AddSeconds(40)
+    while ((Get-Date) -lt $deadline -and (Get-Item $app).Length -ne $size) { Start-Sleep -Seconds 1 }
+    Show-Helper 'after waiting for the swap' $appPid
+    # Then for the daemon to listen, or for a message box.
     $boxes = @()
-    $deadline = (Get-Date).AddSeconds(75)
+    $deadline = (Get-Date).AddSeconds(50)
     while ((Get-Date) -lt $deadline) {
       Start-Sleep -Seconds 2
-      $seen = @(Get-Boxes)
-      if ($seen.Count -gt 0) { Start-Sleep -Milliseconds 700; $boxes = @(Get-Boxes); break }
+      if (@(Get-Boxes).Count -gt 0) { Start-Sleep -Milliseconds 700; $boxes = @(Get-Boxes); break }
       if (@(Get-Listeners).Count -ge 1) { break }
     }
-    $null = Show-State "$mode, after the app's own helper ran" -Procs
-    foreach ($b in $boxes) { Write-Host ("         box: {0}" -f $b) }
+    $null = Show-State "$mode, at the end" -Procs
+    Show-Helper 'at the end' $appPid
+    $swapped = (Get-FileHash $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
     $listening = @(Get-Listeners).Count
+    foreach ($f in @($env:GS_PROBE_LOG, $env:GS_PROBE_HELPER_LOG)) {
+      if (Test-Path $f) { Get-Content $f | ForEach-Object { Write-Host ("         {0}: {1}" -f (Split-Path $f -Leaf), $_) } }
+      else { Write-Host ("         {0}: (not written)" -f (Split-Path $f -Leaf)) }
+    }
+    Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | ForEach-Object {
+      Write-Host ("         left in {0}: {1}" -f $_.Name, ((Get-ChildItem $_.FullName | ForEach-Object { $_.Name }) -join ', '))
+    }
     $results[$mode] = [pscustomobject]@{ Swapped = $swapped; Listening = $listening; Boxes = $boxes }
     Say ("RESULT {0}: file swapped = {1}; processes listening on TCP 47998 = {2}; message boxes = {3}" -f $mode, $swapped, $listening, $boxes.Count)
     $null = Get-Boxes -PressOk
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*apply-update.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   }
-  Check 'with the reset line: the file is swapped' ($results['fixed'].Swapped)
-  Check 'with the reset line: the daemon the helper starts comes up and listens' ($results['fixed'].Listening -ge 1)
-  Check 'with the reset line: no message box' (@($results['fixed'].Boxes).Count -eq 0)
-  Say ("SUMMARY probe: control listening = {0}, boxes = {1}; fixed listening = {2}, boxes = {3}" -f $results['control'].Listening, @($results['control'].Boxes).Count, $results['fixed'].Listening, @($results['fixed'].Boxes).Count)
+  Check 'as built: the file is swapped' ($results['as-built'].Swapped)
+  Check 'as built: the daemon the helper starts comes up and listens' ($results['as-built'].Listening -ge 1)
+  Check 'as built: no message box' (@($results['as-built'].Boxes).Count -eq 0)
+  foreach ($k in $results.Keys) {
+    Say ("SUMMARY probe {0}: swapped = {1}; listening = {2}; boxes = {3}" -f $k, $results[$k].Swapped, $results[$k].Listening, @($results[$k].Boxes).Count)
+  }
 }
 
 Reset-All
