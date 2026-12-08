@@ -387,26 +387,30 @@ class WindowsProcessNameTests(unittest.TestCase):
             ["GamesphereImportTool", "GabeSphereCompanionTool"],
         )
 
-    def test_pattern_characters_are_left_out(self):
+    def test_a_name_with_pattern_characters_is_kept(self):
+        """The helper compares names exactly, so nothing has to be left out."""
         self.assertEqual(
             gs_updater.windows_process_names(r"C:\x\Tool[1].exe"),
-            ["GabeSphereCompanionTool", "GamesphereImportTool"],
+            ["Tool[1]", "GabeSphereCompanionTool", "GamesphereImportTool"],
         )
 
     def test_update_script_stops_every_name_before_copying(self):
         script = gs_updater.windows_update_script(
-            r"C:\Tools\It's Mine.exe", r"C:\Temp\new.exe", r"C:\Temp\previous.exe", 4242
+            r"C:\Tools\It's Mine.exe", r"C:\Temp\new.exe", r"C:\Temp\previous.exe", 4242, 4200
         )
-        lines = script.splitlines()
-        stop = next(i for i, line in enumerate(lines) if line.startswith("Get-Process -Name "))
-        self.assertEqual(
-            lines[stop],
-            "Get-Process -Name 'It''s Mine','GabeSphereCompanionTool','GamesphereImportTool'"
-            " -ErrorAction SilentlyContinue | Stop-Process -Force",
-        )
-        copy = next(i for i, line in enumerate(lines) if "Copy-Item -LiteralPath $source" in line)
-        self.assertLess(stop, copy)
+        lines = [line.strip() for line in script.splitlines()]
+        self.assertIn("$names = @('It''s Mine','GabeSphereCompanionTool','GamesphereImportTool')", lines)
+        # The app that runs the update is the file being replaced.
+        self.assertIn("$ownerName = 'It''s Mine'", lines)
         self.assertIn("$ownerPid = 4242", lines)
+        self.assertIn("$loaderPid = 4200", lines)
+        one_by_one = next(i for i, line in enumerate(lines) if line.startswith("$rows = @(Get-CimInstance Win32_Process"))
+        the_rest = lines.index("$left | Stop-Process -Force -ErrorAction SilentlyContinue")
+        copy = next(i for i, line in enumerate(lines) if line.startswith("Copy-Item -LiteralPath $source"))
+        self.assertLess(one_by_one, the_rest)
+        self.assertLess(the_rest, copy)
+        # Names are compared exactly; Get-Process -Name would read them as patterns.
+        self.assertNotIn("Get-Process -Name", script)
         self.assertNotIn("GamesphereImportTool.exe", script)
 
 

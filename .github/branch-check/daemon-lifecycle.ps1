@@ -101,6 +101,33 @@ function Get-Listeners {
 
 function Get-UnpackDirs { @(Get-ChildItem $env:TEMP -Directory -Filter '_MEI*' -ErrorAction SilentlyContinue).Count }
 
+function Get-UnpackMB {
+  $sum = 0
+  Get-ChildItem $env:TEMP -Directory -Filter '_MEI*' -ErrorAction SilentlyContinue | ForEach-Object {
+    $sum += (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+  }
+  [math]::Round($sum / 1MB)
+}
+
+function Get-Feeders {
+  $all = @(Get-ToolProcs | Where-Object { $_.CommandLine -match '--vban-feeder(\s|"|$)' })
+  $ids = @($all | ForEach-Object { $_.ProcessId })
+  @($all | Where-Object { $ids -notcontains $_.ParentProcessId })
+}
+
+# Files the in-app update left in TEMP (its folder is gs-import-upd-*).
+function Get-UpdateLeftovers {
+  @(Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | ForEach-Object {
+      Get-ChildItem -LiteralPath $_.FullName -Force | ForEach-Object { $_.Name }
+    })
+}
+
+function Show-File([string]$path) {
+  $leaf = Split-Path $path -Leaf
+  if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path | ForEach-Object { Write-Host ("         {0}: {1}" -f $leaf, $_) } }
+  else { Write-Host ("         {0}: (not written)" -f $leaf) }
+}
+
 function Show-State([string]$label, [switch]$Procs) {
   $d = @(Get-Daemons)
   $byImage = (@($d | Group-Object Name | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
@@ -111,7 +138,7 @@ function Show-State([string]$label, [switch]$Procs) {
     $pidOwner = if ($o) { $o.Name } else { 'no such process' }
   }
   Say ("STATE [{0}]" -f $label)
-  Write-Host ("         daemons: {0} ({1}); all tool processes: {2}; unpack folders in TEMP: {3}" -f $d.Count, $byImage, @(Get-ToolProcs).Count, (Get-UnpackDirs))
+  Write-Host ("         daemons: {0} ({1}); mic feeders: {4}; all tool processes: {2}; unpack folders in TEMP: {3} ({5} MB)" -f $d.Count, $byImage, @(Get-ToolProcs).Count, (Get-UnpackDirs), @(Get-Feeders).Count, (Get-UnpackMB))
   Write-Host ("         pid file: {0} -> {1}; processes listening on TCP 47998: {2}" -f $pidTxt, $pidOwner, @(Get-Listeners).Count)
   Write-Host ("         sign-in Run entry: {0}" -f (Get-RunValue $TaskName))
   Write-Host ("         sign-in task runs: {0}" -f (Get-TaskCommand))
@@ -322,10 +349,14 @@ if ($Phase -eq 'upgrade') {
 }
 
 if ($Phase -eq 'update') {
-  Say "===== the update helper script, run by hand against this build ====="
+  Say "===== the update helper script, run by hand against this build: daemons and a mic feeder running ====="
   Invoke-Tool $NewExe '--host-daemon-install'
   Wait-Settled
-  $null = Show-State 'before the update'
+  # A mic feeder from this build, as on a PC where the mic was set up.
+  Start-Process -FilePath $NewExe -ArgumentList '--vban-feeder' -WindowStyle Hidden
+  Start-Sleep -Seconds 15
+  $before = @(Show-State 'before the update' -Procs)
+  $feedersBefore = @(Get-Feeders).Count
   $incoming = Join-Path $env:RUNNER_TEMP 'incoming'
   New-Item -ItemType Directory -Force $incoming | Out-Null
   $src = Join-Path $incoming 'GabeSphereCompanionTool.exe'
@@ -333,17 +364,34 @@ if ($Phase -eq 'update') {
   $marker = [byte[]](0) + [Text.Encoding]::ASCII.GetBytes('NEXT-BUILD')
   $fs = [IO.File]::Open($src, 'Append'); $fs.Write($marker, 0, $marker.Length); $fs.Close()
   $wanted = (Get-FileHash $src -Algorithm SHA256).Hash
+  $backup = Join-Path $incoming 'previous.exe'
+  Copy-Item $NewExe $backup
+  $log = Join-Path $incoming 'update.log'
+  Remove-Item $log -Force -ErrorAction SilentlyContinue
   $owner = Start-Process cmd.exe -ArgumentList '/c', 'exit 0' -PassThru -WindowStyle Hidden
   $owner.WaitForExit()
   $ps1 = Join-Path $incoming 'apply-update.ps1'
-  uv run python .github/branch-check/write_update_script.py $NewExe $src $owner.Id $ps1
-  powershell -NoProfile -ExecutionPolicy Bypass -File $ps1
-  Say "helper exit code: $LASTEXITCODE"
+  uv run python .github/branch-check/write_update_script.py $NewExe $src $backup $owner.Id $ps1 $log
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ps1
+  Say ("helper exit code: {0} after {1:n1}s" -f $LASTEXITCODE, $sw.Elapsed.TotalSeconds)
+  Show-File $log
   Wait-Settled
   $afterUpdate = @(Show-State 'after the update helper' -Procs)
-  Check 'the exe was replaced while its daemon had it open' ((Get-FileHash $NewExe -Algorithm SHA256).Hash -eq $wanted)
-  Check 'the helper started the daemon again' ($afterUpdate.Count -ge 1)
-  Check 'the downloaded copy was cleaned up' (-not (Test-Path $src))
+  $feedersAfter = @(Get-Feeders).Count
+  Say ("mic feeders before = {0}, after = {1}; daemons before = {2}, after = {3}; unpack folders now = {4}" -f $feedersBefore, $feedersAfter, $before.Count, $afterUpdate.Count, (Get-UnpackDirs))
+  Check 'the exe was replaced while its daemons and feeder had it open' ((Get-FileHash $NewExe -Algorithm SHA256).Hash -eq $wanted)
+  Check 'the helper started one daemon again' ($afterUpdate.Count -eq 1)
+  Check 'the daemon listens' (@(Get-Listeners).Count -eq 1)
+  Check 'a mic feeder was running before the update (else the next check says nothing)' ($feedersBefore -ge 1)
+  Check 'the mic feeder is running again' ($feedersAfter -eq [math]::Min($feedersBefore, 1))
+  Check 'the downloaded copy and the previous file were removed' (-not (Test-Path $src) -and -not (Test-Path $backup))
+  Check 'no unpack folder was left behind: one per running copy' ((Get-UnpackDirs) -eq ($afterUpdate.Count + $feedersAfter))
+  Check 'no message box' (@(Get-Boxes).Count -eq 0)
+  # For information: the sign-in task restarts a daemon that ended with an error after two minutes.
+  Start-Sleep -Seconds 135
+  $later = @(Show-State 'a little over two minutes after the update' -Procs)
+  Say ("INFO daemons two minutes after the update: {0}; listening: {1}" -f $later.Count, @(Get-Listeners).Count)
 }
 
 # What the helper script is doing right now: is it running, and who holds the app's old process ID.
@@ -365,9 +413,11 @@ if ($Phase -eq 'probe') {
     [pscustomobject]@{ Name = 'no-reset';                Extra = @('--linger', '6', '--no-reset') },
     [pscustomobject]@{ Name = 'no-console';              Extra = @('--linger', '6', '--flags', 'none') },
     [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() },
-    [pscustomobject]@{ Name = 'awkward-folder';          Extra = @('--linger', '6') }
+    [pscustomobject]@{ Name = 'awkward-folder';          Extra = @('--linger', '6') },
+    [pscustomobject]@{ Name = 'as-built-again';          Extra = @('--linger', '6') }
   )
   # A folder name with letters outside ASCII, an apostrophe, "&" and "$" (built from codes so this file stays ASCII).
+  # Square brackets are covered by the unit tests, where Python sets the folder up.
   $awkward = 'probe-Jos' + [char]0xE9 + ' & S' + [char]0xF8 + "n's " + '$x'
   $results = [ordered]@{}
   foreach ($case in $cases) {
@@ -384,10 +434,11 @@ if ($Phase -eq 'probe') {
     $env:GS_PROBE_LOG = Join-Path $dir 'probe.log'
     $env:GS_PROBE_HELPER_LOG = Join-Path $dir 'helper.log'
     Invoke-Tool $app (@($url, "$size") + @($case.Extra)) 90
+    $appExit = $script:LastRun.ExitCode
     $appPid = 0
     if (Test-Path -LiteralPath $env:GS_PROBE_LOG) {
-      $first = Get-Content -LiteralPath $env:GS_PROBE_LOG | Where-Object { $_ -match '^pid (\d+),' } | Select-Object -First 1
-      if ($first -match '^pid (\d+),') { $appPid = [int]$Matches[1] }
+      $first = Get-Content -LiteralPath $env:GS_PROBE_LOG | Where-Object { $_ -match '^pid (\d+) ' } | Select-Object -First 1
+      if ($first -match '^pid (\d+) ') { $appPid = [int]$Matches[1] }
     }
     Show-Helper 'just after the app closed' $appPid
     # Wait for the swap (by size; reading the file here could get in the helper's way).
@@ -406,25 +457,28 @@ if ($Phase -eq 'probe') {
     Show-Helper 'at the end' $appPid
     $swapped = (Get-FileHash -LiteralPath $app -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq $wantedHash
     $listening = @(Get-Listeners).Count
-    foreach ($f in @($env:GS_PROBE_LOG, $env:GS_PROBE_HELPER_LOG)) {
-      if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f | ForEach-Object { Write-Host ("         {0}: {1}" -f (Split-Path $f -Leaf), $_) } }
-      else { Write-Host ("         {0}: (not written)" -f (Split-Path $f -Leaf)) }
-    }
-    Get-ChildItem $env:TEMP -Directory -Filter 'gs-import-upd-*' -ErrorAction SilentlyContinue | ForEach-Object {
-      Write-Host ("         left in {0}: {1}" -f $_.Name, ((Get-ChildItem $_.FullName | ForEach-Object { $_.Name }) -join ', '))
-    }
-    $results[$mode] = [pscustomobject]@{ Swapped = $swapped; Listening = $listening; Boxes = $boxes }
-    Say ("RESULT {0}: file swapped = {1}; processes listening on TCP 47998 = {2}; message boxes = {3}" -f $mode, $swapped, $listening, $boxes.Count)
+    Show-File $env:GS_PROBE_LOG
+    Show-File $env:GS_PROBE_HELPER_LOG
+    $left = @(Get-UpdateLeftovers)
+    Write-Host ("         files left in the update's TEMP folder: {0}" -f $(if ($left.Count) { $left -join ', ' } else { '(none)' }))
+    $results[$mode] = [pscustomobject]@{ Swapped = $swapped; Listening = $listening; Boxes = $boxes; AppExit = $appExit; Unpack = (Get-UnpackDirs); Left = $left.Count }
+    Say ("RESULT {0}: file swapped = {1}; processes listening on TCP 47998 = {2}; message boxes = {3}; the app's exit code = {4}; unpack folders = {5}; files left = {6}" -f $mode, $swapped, $listening, $boxes.Count, $appExit, $results[$mode].Unpack, $left.Count)
     $null = Get-Boxes -PressOk
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*apply-update.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   }
-  Check 'as built: the file is swapped' ($results['as-built'].Swapped)
-  Check 'as built: the daemon the helper starts comes up and listens' ($results['as-built'].Listening -ge 1)
-  Check 'as built: no message box' (@($results['as-built'].Boxes).Count -eq 0)
-  Check 'as built, app closing at once: swapped and listening' ($results['as-built-closes-at-once'].Swapped -and $results['as-built-closes-at-once'].Listening -ge 1)
-  Check 'as built, awkward folder name: swapped and listening, no message box' ($results['awkward-folder'].Swapped -and $results['awkward-folder'].Listening -ge 1 -and @($results['awkward-folder'].Boxes).Count -eq 0)
+  foreach ($k in @('as-built', 'as-built-closes-at-once', 'awkward-folder', 'as-built-again')) {
+    $r = $results[$k]
+    Check "${k}: the file is swapped" ($r.Swapped)
+    Check "${k}: the daemon the helper starts comes up and listens" ($r.Listening -eq 1)
+    Check "${k}: no message box" (@($r.Boxes).Count -eq 0)
+    Check "${k}: the closing app ended by itself (exit 0), its loader was not stopped" ($r.AppExit -eq 0)
+    Check "${k}: one unpack folder at the end, the new daemon's" ($r.Unpack -eq 1)
+    Check "${k}: nothing left in the update's TEMP folder" ($r.Left -eq 0)
+  }
+  Check 'without the reset line the daemon is refused with a message box' (@($results['no-reset'].Boxes | Where-Object { $_ -like '*Security validation failure*' }).Count -ge 1 -and $results['no-reset'].Listening -eq 0)
+  Check 'without a console the helper does nothing' (-not $results['no-console'].Swapped -and $results['no-console'].Listening -eq 0)
   foreach ($k in $results.Keys) {
-    Say ("SUMMARY probe {0}: swapped = {1}; listening = {2}; boxes = {3}" -f $k, $results[$k].Swapped, $results[$k].Listening, @($results[$k].Boxes).Count)
+    Say ("SUMMARY probe {0}: swapped = {1}; listening = {2}; boxes = {3}; app exit = {4}; unpack folders = {5}; files left = {6}" -f $k, $results[$k].Swapped, $results[$k].Listening, @($results[$k].Boxes).Count, $results[$k].AppExit, $results[$k].Unpack, $results[$k].Left)
   }
 }
 

@@ -2,7 +2,8 @@
 
 Built with the same loader as the app. Given a file URL and a size it calls
 ``gs_updater.apply_windows_update`` exactly as the app does, so the helper
-script runs from an environment inherited from a one-file copy.
+script runs from an environment inherited from a one-file copy, and is told
+this program's process and its loader's.
 
 Switches, each undoing one thing so its effect can be seen:
   --no-reset        take the reset line out of the helper script (as up to 1.5.39)
@@ -10,12 +11,10 @@ Switches, each undoing one thing so its effect can be seen:
   --linger N        stay alive N seconds after launching the helper, as the app
                     does while its "Update downloaded" box is open
 
-The helper script is also given trace lines (GS_PROBE_HELPER_LOG) so the log
-shows how far it got; they do not change what it does.
+GS_PROBE_HELPER_LOG, when set, is where the helper keeps its log.
 """
 
 import os
-import subprocess
 import sys
 import time
 import traceback
@@ -29,48 +28,9 @@ def _log(line: str) -> None:
         fh.write(line + "\n")
 
 
-def _traced(script: str, log_path: str) -> str:
-    """The helper script with a trace line before each step."""
-    quoted = "'" + log_path.replace("'", "''") + "'"
-
-    def mark(expr: str) -> str:
-        return f"Add-Content -LiteralPath {quoted} -Value ((Get-Date -Format 'HH:mm:ss.fff') + ' ' + {expr})\n"
-
-    head = "$ErrorActionPreference = 'Stop'\n"
-    if not script.startswith(head):
-        raise RuntimeError("helper script does not start as expected")
-    rest = script[len(head):]
-    before = [
-        (
-            "while (Get-Process -Id $ownerPid",
-            mark(
-                "'waiting for the app, pid ' + $ownerPid + ', which is now: ' + "
-                "[string](Get-Process -Id $ownerPid -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName })"
-            ),
-        ),
-        ("Get-Process -Name ", mark("'the app is gone; stopping copies'")),
-        ("try {\n", mark("'copies stopped; copying'")),
-        (
-            "Start-Process -FilePath $target",
-            mark("'copy step over; target is ' + (Get-Item -LiteralPath $target).Length + ' bytes; starting the daemon'"),
-        ),
-        ("Remove-Item -LiteralPath $source", mark("'daemon start issued'")),
-    ]
-    for anchor, line in before:
-        if rest.count(anchor) != 1:
-            raise RuntimeError("anchor not found once: %s" % anchor)
-        rest = rest.replace(anchor, line + anchor)
-    catch = "} catch {\n"
-    if rest.count(catch) != 1:
-        raise RuntimeError("catch block not found once")
-    rest = rest.replace(catch, catch + "  " + mark("'COPY FAILED: ' + $_.Exception.Message"))
-    trap = f"trap {{ Add-Content -LiteralPath {quoted} -Value ('ERROR ' + ($_ | Out-String)); break }}\n"
-    return head + trap + mark("'helper started, pid ' + $PID") + rest
-
-
 def main() -> int:
     args = sys.argv[1:]
-    if len(args) < 2 or args[0].startswith("--host-daemon"):
+    if len(args) < 2 or args[0].startswith("--"):
         _log("probe started with %r: the file was not swapped" % (args,))
         return 3
     try:
@@ -78,7 +38,7 @@ def main() -> int:
         from host_tuning import win_subprocess
 
         inherited = {k: v for k, v in os.environ.items() if k.startswith(("_PYI", "_MEI", "PYINSTALLER"))}
-        _log("pid %d, exe %s" % (os.getpid(), sys.executable))
+        _log("pid %d under loader %d, exe %s" % (os.getpid(), os.getppid(), sys.executable))
         _log("loader variables a helper would inherit: %r" % (inherited,))
 
         drop_reset = "--no-reset" in args
@@ -87,12 +47,14 @@ def main() -> int:
         reset_line = "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
 
         def build(*a, **k):
+            if helper_log:
+                k["log_path"] = helper_log
             script = original(*a, **k)
-            if reset_line not in script:
-                raise RuntimeError("reset line not found in the helper script")
+            if script.count(reset_line) != 1:
+                raise RuntimeError("reset line not found once in the helper script")
             if drop_reset:
-                script = script.replace(reset_line, "")
-            return _traced(script, helper_log) if helper_log else script
+                script = script.replace(reset_line, "\n")
+            return script
 
         gs_updater.windows_update_script = build
         _log("helper script: %s the reset line" % ("without" if drop_reset else "with"))

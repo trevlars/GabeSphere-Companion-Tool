@@ -168,16 +168,24 @@ class OtherStartTests(unittest.TestCase):
 
 
 class UpdateHelperTests(unittest.TestCase):
-    def test_helper_marks_the_daemon_it_starts_as_its_own_copy(self):
+    def test_helper_marks_what_it_starts_as_copies_of_their_own(self):
         script = gs_updater.windows_update_script(
             r"C:\Tools\GabeSphereCompanionTool.exe", r"C:\Temp\new.exe", "", 4242
         )
-        lines = script.splitlines()
+        lines = [line.strip() for line in script.splitlines()]
         mark = lines.index(f"$env:{win_subprocess.RESET_ENV_NAME} = '1'")
-        start = next(i for i, line in enumerate(lines) if line.startswith("Start-Process -FilePath $target"))
-        copy = next(i for i, line in enumerate(lines) if "Copy-Item -LiteralPath $source" in line)
-        self.assertLess(copy, mark)
-        self.assertEqual(start, mark + 1)
+        starts = [i for i, line in enumerate(lines) if line.startswith("Start-Process -FilePath $target")]
+        copies = [i for i, line in enumerate(lines) if line.startswith("Copy-Item -LiteralPath $source")]
+        self.assertEqual(
+            [lines[i] for i in starts],
+            [
+                "Start-Process -FilePath $target -ArgumentList '--host-daemon' -WindowStyle Hidden",
+                "Start-Process -FilePath $target -ArgumentList '--vban-feeder' -WindowStyle Hidden",
+            ],
+        )
+        self.assertTrue(copies)
+        self.assertLess(max(copies), mark)
+        self.assertLess(mark, min(starts))
 
     def test_windows_update_leaves_the_daemon_start_to_the_helper(self):
         restart = mock.Mock(return_value={"ok": True})

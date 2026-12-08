@@ -505,64 +505,175 @@ def windows_process_names(target: str) -> List[str]:
 
     The file being replaced comes first; the current and earlier download names
     follow, so a daemon left running by a copy saved under another name is
-    stopped too and cannot keep the file locked.
+    stopped too and cannot keep the file locked. The update helper compares
+    these exactly, so a renamed copy may hold any character.
     """
     names: List[str] = []
     # ntpath, not os.path: these are Windows paths whatever runs the tests.
     candidates = [ntpath.basename(target), WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES]
     for candidate in candidates:
         stem = ntpath.splitext(candidate)[0]
-        # Get-Process -Name reads these as wildcard patterns; a renamed copy
-        # with pattern characters in its name is left to the fixed names.
-        if not stem or any(ch in stem for ch in "*?[]`"):
-            continue
-        if stem.lower() not in (n.lower() for n in names):
+        if stem and stem.lower() not in (n.lower() for n in names):
             names.append(stem)
     return names
 
 
-def windows_update_script(target: str, source: str, backup: str, owner_pid: int) -> str:
-    """PowerShell that swaps ``source`` over ``target`` once ``owner_pid`` has exited.
+# The update helper's patience, in seconds. A one-file copy runs as a loader
+# and the program it starts; when the program ends, the loader removes the
+# files it unpacked and exits. That is quick as a rule, but the loader keeps
+# trying for 15 seconds while Windows still holds one of those files.
+WINDOWS_HELPER_EXIT_WAIT_S = 20
+# How many times, a second apart, the helper tries to put the new file in place
+# while something still has the old one open.
+WINDOWS_HELPER_COPY_TRIES = 30
 
-    Copy failures restore the previous exe so a bad swap cannot leave the user
-    with nothing to launch. The script inherits the environment of the copy
-    being replaced, so it marks the daemon it starts as a copy of its own
-    (see ``independent_env``); without that the new exe takes itself for a
-    helper of the old one and refuses to start.
+
+def windows_update_log_path() -> str:
+    """Where the Windows update helper notes what it did, next to the tool's other logs."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "GameSphere", "logs", "update.log")
+
+
+def windows_update_script(
+    target: str,
+    source: str,
+    backup: str,
+    owner_pid: int,
+    loader_pid: int = 0,
+    *,
+    log_path: str = "",
+    exit_wait_s: int = WINDOWS_HELPER_EXIT_WAIT_S,
+    copy_tries: int = WINDOWS_HELPER_COPY_TRIES,
+) -> str:
+    """PowerShell that swaps ``source`` over ``target`` once the app has closed.
+
+    ``owner_pid`` is the app that started the update and ``loader_pid`` the
+    loader it runs under (its parent in a one-file build). In order, the script:
+
+    * waits for the app to close and for its loader to finish;
+    * stops every other running copy (host daemon, mic feeder), the program
+      first so that its loader can remove the files it unpacked: stopping a
+      loader leaves that folder behind in TEMP;
+    * copies the new file over the old one, trying again while the old one is
+      still held open, and puts the previous file back if that never works;
+    * starts the host daemon again whatever happened above, and the mic feeder
+      if it was running, each as a copy of its own (see ``independent_env``;
+      the script inherits the environment of the copy being replaced, and
+      without the reset the new exe takes itself for a helper of the old one
+      and refuses to start);
+    * removes the download, and the previous file once the new one is in place.
+
+    Only cmdlets and operators are used, no .NET method calls on other types,
+    so the script also runs where PowerShell is restricted to its constrained
+    language mode.
     """
-    stop_names = ",".join(_ps_quote(name) for name in windows_process_names(target))
+    names = windows_process_names(target)
+    name_list = ",".join(_ps_quote(name) for name in names)
+    wait_s = max(0, int(exit_wait_s))
     return (
         "$ErrorActionPreference = 'Stop'\n"
         # Literal strings: a path may hold "$", a backtick or letters outside ASCII.
         f"$target = {_ps_quote(target)}\n"
         f"$source = {_ps_quote(source)}\n"
         f"$backup = {_ps_quote(backup)}\n"
+        f"$log = {_ps_quote(log_path)}\n"
         f"$ownerPid = {int(owner_pid)}\n"
-        "while (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }\n"
-        # The closing app's loader is still removing its unpacked files; give it
-        # a moment before every copy is stopped, or the folder is left behind.
-        "Start-Sleep -Seconds 2\n"
-        f"Get-Process -Name {stop_names} -ErrorAction SilentlyContinue | Stop-Process -Force\n"
-        "Start-Sleep -Milliseconds 500\n"
-        "try {\n"
-        "  Copy-Item -LiteralPath $source -Destination $target -Force\n"
-        "} catch {\n"
-        "  if ($backup -and (Test-Path -LiteralPath $backup)) {\n"
-        "    Copy-Item -LiteralPath $backup -Destination $target -Force\n"
-        "  }\n"
+        f"$loaderPid = {int(loader_pid)}\n"
+        f"$ownerName = {_ps_quote(names[0])}\n"
+        f"$names = @({name_list})\n"
+        "$copied = $false\n"
+        "$feeder = $false\n"
+        "function Note([string]$text) {\n"
+        "  if (-not $log) { return }\n"
+        "  try { Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $text) } catch { }\n"
         "}\n"
-        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
-        "Start-Process -FilePath $target -ArgumentList '--host-daemon' -WindowStyle Hidden\n"
-        "Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue\n"
-        "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
+        # By name as well as by number: Windows hands the number of a process
+        # that has ended to a new one, and the helper must not wait on that.
+        "function Test-App([int]$id) {\n"
+        "  $p = Get-Process -Id $id -ErrorAction SilentlyContinue\n"
+        "  return [bool]($p -and ($p.ProcessName -eq $ownerName))\n"
+        "}\n"
+        # Exact names, not Get-Process -Name, which reads its argument as a pattern.
+        "function Get-Copies {\n"
+        "  @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.ProcessName })\n"
+        "}\n"
+        "function Wait-Copies([int]$seconds) {\n"
+        "  $until = (Get-Date).AddSeconds($seconds)\n"
+        "  while ((@(Get-Copies).Count -gt 0) -and ((Get-Date) -lt $until)) { Start-Sleep -Milliseconds 250 }\n"
+        "}\n"
+        "try {\n"
+        "  Note ('update helper started for ' + $target)\n"
+        "  while (Test-App $ownerPid) { Start-Sleep -Milliseconds 500 }\n"
+        f"  $until = (Get-Date).AddSeconds({wait_s})\n"
+        "  while ((Test-App $loaderPid) -and ((Get-Date) -lt $until)) { Start-Sleep -Milliseconds 250 }\n"
+        "  Note 'the app has closed'\n"
+        "  try {\n"
+        "    $rows = @(Get-CimInstance Win32_Process | Where-Object { $names -contains ($_.Name -replace '\\.exe$', '') })\n"
+        "    $loaders = @($rows | ForEach-Object { [int]$_.ParentProcessId })\n"
+        "    foreach ($row in $rows) {\n"
+        "      if ($row.CommandLine -like '*--vban-feeder*') { $feeder = $true }\n"
+        "      if ($loaders -notcontains [int]$row.ProcessId) { Stop-Process -Id $row.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+        "    }\n"
+        f"    Wait-Copies {wait_s}\n"
+        "  } catch {\n"
+        "    Note ('could not stop the other copies one by one: ' + $_.Exception.Message)\n"
+        "  }\n"
+        "  $left = @(Get-Copies)\n"
+        "  if ($left.Count -gt 0) {\n"
+        "    Note ('stopping ' + [string]$left.Count + ' that did not end by themselves')\n"
+        "    $left | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+        "    Wait-Copies 5\n"
+        "  }\n"
+        f"  for ($attempt = 1; ($attempt -le {max(1, int(copy_tries))}) -and (-not $copied); $attempt++) {{\n"
+        "    try {\n"
+        "      Copy-Item -LiteralPath $source -Destination $target -Force\n"
+        "      $copied = $true\n"
+        "    } catch {\n"
+        "      if ($attempt -eq 1) { Note ('the old file is still in use, trying again: ' + $_.Exception.Message) }\n"
+        "      Start-Sleep -Seconds 1\n"
+        "    }\n"
+        "  }\n"
+        "  if ($copied) {\n"
+        "    Note 'the new version is in place'\n"
+        "  } else {\n"
+        "    Note 'the new version could not be put in place; keeping the previous one'\n"
+        "    if ($backup -and (Test-Path -LiteralPath $backup)) {\n"
+        "      try { Copy-Item -LiteralPath $backup -Destination $target -Force } catch { }\n"
+        "    }\n"
+        "  }\n"
+        "} finally {\n"
+        "  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
+        "  try {\n"
+        "    Start-Process -FilePath $target -ArgumentList '--host-daemon' -WindowStyle Hidden\n"
+        "    Note 'host daemon started'\n"
+        "  } catch {\n"
+        "    Note ('host daemon not started: ' + $_.Exception.Message)\n"
+        "  }\n"
+        "  if ($feeder) {\n"
+        "    try {\n"
+        "      Start-Process -FilePath $target -ArgumentList '--vban-feeder' -WindowStyle Hidden\n"
+        "      Note 'mic feeder started'\n"
+        "    } catch {\n"
+        "      Note ('mic feeder not started: ' + $_.Exception.Message)\n"
+        "    }\n"
+        "  }\n"
+        "  Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue\n"
+        "  if ($copied -and $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }\n"
+        "  Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
+        "}\n"
     )
 
 
 def windows_helper_command(script_path: str) -> List[str]:
-    """Command line that runs the update helper script."""
+    """Command line that runs the update helper script.
+
+    ``-NonInteractive``: nobody can answer a prompt in a hidden window, so a
+    question becomes an error instead of a wait that never ends.
+    """
     return [
         "powershell",
         "-NoProfile",
+        "-NonInteractive",
         "-ExecutionPolicy",
         "Bypass",
         "-WindowStyle",
@@ -591,9 +702,15 @@ def apply_windows_update(asset: Dict[str, Any]) -> str:
         shutil.copy2(target, backup)
     except OSError:
         backup = ""
+    log_path = windows_update_log_path()
+    try:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    except OSError:
+        log_path = ""
     ps1 = os.path.join(tmp_dir, "apply-update.ps1")
     with open(ps1, "w", encoding=WINDOWS_SCRIPT_ENCODING, newline="\r\n") as fh:
-        fh.write(windows_update_script(target, new_exe, backup, os.getpid()))
+        # A one-file build runs this program under a loader, its parent process.
+        fh.write(windows_update_script(target, new_exe, backup, os.getpid(), os.getppid(), log_path=log_path))
     # PowerShell needs a console to run the script, hidden or not.
     popen_hidden(windows_helper_command(ps1), close_fds=True, console=True)
     return target

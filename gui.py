@@ -801,9 +801,15 @@ class SunshineGUI:
                 "\n\nThe Windows installer is not attached to that release yet. "
                 "Try again in a minute, or open the release page."
             )
+        if sys.platform == "win32" and getattr(sys, "frozen", False):
+            # The swap happens after this window has closed, and only the host
+            # daemon is started again.
+            after = "The app will close to finish the update."
+        else:
+            after = "The app will relaunch after the update."
         msg = (
             f"Version {latest} is available (you have {info.get('current')}).\n\n"
-            "Download and install it now? The app will relaunch after the update."
+            f"Download and install it now? {after}"
             f"{extra}"
         )
         if not messagebox.askyesno("Update GabeSphere Companion Tool", msg):
@@ -829,7 +835,17 @@ class SunshineGUI:
 
     def _update_applied(self, dest, info):
         deferred = getattr(sys, "frozen", False) and sys.platform in ("win32", "linux")
-        if deferred:
+        if deferred and sys.platform == "win32":
+            # The swap runs in a helper after this process exits, so we cannot
+            # claim it already succeeded. The helper starts the host daemon
+            # again; it does not reopen this window.
+            messagebox.showinfo(
+                "Update downloaded",
+                f"Version {info.get('latest')} is ready.\n\n{dest}\n\n"
+                "The app will now close. The update takes a few seconds, then the host daemon "
+                "starts again on the new version. Open GabeSphere Companion again after that.",
+            )
+        elif deferred:
             # The swap runs in a helper after this process exits, so we cannot
             # claim it already succeeded.
             messagebox.showinfo(
