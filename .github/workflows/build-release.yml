@@ -93,10 +93,11 @@ jobs:
           uv run build_exe.py
           test -f dist/GabeSphereCompanionTool.exe
 
-      # Telling whether the daemon runs, stopping it, swapping the exe during an
-      # update and the sign-in entries only mean something on a real Windows machine.
+      # Telling whether the daemon runs, stopping it, starting the update helper,
+      # swapping the exe during an update and the sign-in entries only mean
+      # something on a real Windows machine.
       - name: Check process handling on Windows
-        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart tests.test_independent_start -v
+        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart tests.test_independent_start tests.test_update_helper_launch -v
 
       - uses: actions/upload-artifact@v4
         with:

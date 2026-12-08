@@ -532,6 +532,9 @@ def windows_update_script(target: str, source: str, backup: str, owner_pid: int)
         f"$backup = {json.dumps(backup)}\n"
         f"$ownerPid = {int(owner_pid)}\n"
         "while (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }\n"
+        # The closing app's loader is still removing its unpacked files; give it
+        # a moment before every copy is stopped, or the folder is left behind.
+        "Start-Sleep -Seconds 2\n"
         f"Get-Process -Name {stop_names} -ErrorAction SilentlyContinue | Stop-Process -Force\n"
         "Start-Sleep -Milliseconds 500\n"
         "try {\n"
@@ -546,6 +549,20 @@ def windows_update_script(target: str, source: str, backup: str, owner_pid: int)
         "Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
     )
+
+
+def windows_helper_command(script_path: str) -> List[str]:
+    """Command line that runs the update helper script."""
+    return [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        script_path,
+    ]
 
 
 def apply_windows_update(asset: Dict[str, Any]) -> str:
@@ -570,19 +587,8 @@ def apply_windows_update(asset: Dict[str, Any]) -> str:
     ps1 = os.path.join(tmp_dir, "apply-update.ps1")
     with open(ps1, "w", encoding="utf-8", newline="\r\n") as fh:
         fh.write(windows_update_script(target, new_exe, backup, os.getpid()))
-    popen_hidden(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-File",
-            ps1,
-        ],
-        close_fds=True,
-    )
+    # PowerShell needs a console to run the script, hidden or not.
+    popen_hidden(windows_helper_command(ps1), close_fds=True, console=True)
     return target
 
 

@@ -71,7 +71,7 @@ jobs:
           test -f dist/GabeSphereCompanionTool.exe
           dir dist
       - name: Check process handling on Windows
-        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart tests.test_independent_start -v
+        run: uv run python -m unittest tests.test_windows_processes tests.test_feeder_autostart tests.test_independent_start tests.test_update_helper_launch -v
       - name: Cross-platform name tests on Windows
         continue-on-error: true
         run: uv run python -m unittest discover -s tests -p "test_download_names.py" -v
@@ -95,7 +95,7 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP 'probe-work'
           uv run python -m PyInstaller --noconfirm --onefile --noconsole --name update-probe --paths . --distpath $out --workpath $work --specpath $work .github/branch-check/update_probe.py
           Get-ChildItem $out | Format-Table Name, Length
-      - name: "Real exe: in-app update through a one-file app, five cases"
+      - name: "Real exe: in-app update through a one-file app, four cases"
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 14

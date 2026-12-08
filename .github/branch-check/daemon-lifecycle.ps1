@@ -361,11 +361,10 @@ if ($Phase -eq 'probe') {
   $url = ([Uri]$NewExe).AbsoluteUri
   $size = (Get-Item $NewExe).Length
   $cases = @(
-    [pscustomobject]@{ Name = 'as-built';            Extra = @('--linger', '6') },
-    [pscustomobject]@{ Name = 'no-reset';            Extra = @('--linger', '6', '--no-reset') },
-    [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() },
-    [pscustomobject]@{ Name = 'console-closes-at-once';  Extra = @('--flags', 'console') },
-    [pscustomobject]@{ Name = 'console';             Extra = @('--linger', '6', '--flags', 'console') }
+    [pscustomobject]@{ Name = 'as-built';                Extra = @('--linger', '6') },
+    [pscustomobject]@{ Name = 'no-reset';                Extra = @('--linger', '6', '--no-reset') },
+    [pscustomobject]@{ Name = 'no-console';              Extra = @('--linger', '6', '--flags', 'none') },
+    [pscustomobject]@{ Name = 'as-built-closes-at-once'; Extra = @() }
   )
   $results = [ordered]@{}
   foreach ($case in $cases) {
@@ -418,6 +417,7 @@ if ($Phase -eq 'probe') {
   Check 'as built: the file is swapped' ($results['as-built'].Swapped)
   Check 'as built: the daemon the helper starts comes up and listens' ($results['as-built'].Listening -ge 1)
   Check 'as built: no message box' (@($results['as-built'].Boxes).Count -eq 0)
+  Check 'as built, app closing at once: swapped and listening' ($results['as-built-closes-at-once'].Swapped -and $results['as-built-closes-at-once'].Listening -ge 1)
   foreach ($k in $results.Keys) {
     Say ("SUMMARY probe {0}: swapped = {1}; listening = {2}; boxes = {3}" -f $k, $results[$k].Swapped, $results[$k].Listening, @($results[$k].Boxes).Count)
   }

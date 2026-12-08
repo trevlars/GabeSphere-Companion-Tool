@@ -45,6 +45,20 @@ def hidden_creationflags() -> int:
     return flags
 
 
+def hidden_console_creationflags() -> int:
+    """Hide the console but keep one — for PowerShell or cmd left running in the background.
+
+    ``hidden_creationflags`` gives the new process no console at all, and
+    Windows PowerShell started that way does not run its script. The update
+    helper was started like that up to 1.5.39 and never ran.
+    """
+    flags = no_window_creationflags()
+    if sys.platform != "win32":
+        return flags
+    flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+    return flags
+
+
 def hidden_startupinfo() -> Optional[Any]:
     if sys.platform != "win32":
         return None
@@ -61,8 +75,14 @@ def popen_hidden(
     stdout=None,
     stderr=None,
     close_fds: bool = True,
+    console: bool = False,
     **extra: Any,
 ) -> subprocess.Popen:
+    """Start a background process with nothing on screen.
+
+    ``console=True`` is for console programs (PowerShell, cmd): they get a
+    hidden console instead of none.
+    """
     kwargs: Dict[str, Any] = {
         "stdin": stdin if stdin is not None else subprocess.DEVNULL,
         "stdout": stdout if stdout is not None else subprocess.DEVNULL,
@@ -70,7 +90,7 @@ def popen_hidden(
         "close_fds": close_fds,
     }
     if sys.platform == "win32":
-        kwargs["creationflags"] = hidden_creationflags()
+        kwargs["creationflags"] = hidden_console_creationflags() if console else hidden_creationflags()
         kwargs["startupinfo"] = hidden_startupinfo()
     kwargs.update(extra)
     return subprocess.Popen(list(cmd), **kwargs)

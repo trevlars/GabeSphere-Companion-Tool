@@ -6,7 +6,7 @@ script runs from an environment inherited from a one-file copy.
 
 Switches, each undoing one thing so its effect can be seen:
   --no-reset        take the reset line out of the helper script (as up to 1.5.39)
-  --flags console   launch the helper with a hidden console instead of none
+  --flags none      launch the helper with no console at all (as up to 1.5.39)
   --linger N        stay alive N seconds after launching the helper, as the app
                     does while its "Update downloaded" box is open
 
@@ -97,14 +97,10 @@ def main() -> int:
         gs_updater.windows_update_script = build
         _log("helper script: %s the reset line" % ("without" if drop_reset else "with"))
 
-        if "--flags" in args and args[args.index("--flags") + 1] == "console":
-            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(
-                subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
-            )
-            win_subprocess.hidden_creationflags = lambda: flags
-            _log("helper launch flags: hidden console (0x%08x)" % flags)
-        else:
-            _log("helper launch flags: as built (0x%08x)" % win_subprocess.hidden_creationflags())
+        if "--flags" in args and args[args.index("--flags") + 1] == "none":
+            # As up to 1.5.39: no console at all for the helper.
+            win_subprocess.hidden_console_creationflags = win_subprocess.hidden_creationflags
+        _log("helper launch flags: 0x%08x" % win_subprocess.hidden_console_creationflags())
 
         target = gs_updater.apply_windows_update({"browser_download_url": args[0], "size": int(args[1])})
         _log("helper launched for %s" % target)
