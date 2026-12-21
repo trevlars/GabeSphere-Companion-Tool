@@ -49,6 +49,12 @@ VERSION_OPUS = 2
 VERSION = VERSION_PCM  # downlink + legacy clients
 HEADER_SIZE = 12  # magic(4) + ver(1) + slot(1) + seq(2) + samples(2) + rate(2)
 DEFAULT_PORT = int(os.environ.get("GAMESPHERE_VOICE_PORT", "48020"))
+# The same mixer on a second UDP port, for phones that reach this PC at its internet
+# address. 48010 is in every port-forward list a user is likely to have set up
+# (Moonlight's guide, this tool's "TCP and UDP 47984–48010", its own UPnP map); 48020 is
+# in none of the manual ones, so the router dropped voice from the internet. Sunshine uses
+# 48010 for TCP (RTSP) only. 0 turns it off. Advertised to the app as "voiceWanPort".
+DEFAULT_WAN_PORT = int(os.environ.get("GAMESPHERE_VOICE_WAN_PORT", "48010"))
 # Graph / mix / Steam mic rate. Phone GSVC sends 48 kHz × 10 ms (under Wi‑Fi MTU).
 SAMPLE_RATE = int(os.environ.get("GAMESPHERE_VOICE_RATE", "48000"))
 LEGACY_RATE = 16000
@@ -78,6 +84,9 @@ _thread: Optional[threading.Thread] = None
 _sock: Optional[socket.socket] = None
 _stop = threading.Event()
 _port = DEFAULT_PORT
+_wan_thread: Optional[threading.Thread] = None
+_wan_sock: Optional[socket.socket] = None
+_wan_port = 0
 
 _pc_lock = threading.Lock()
 _pc_queue: Deque[bytes] = collections.deque()
@@ -531,10 +540,12 @@ def _stop_pc_feeder() -> None:
     # Device stays loaded so Steam keeps the preference; feeder stops writing.
 
 
-def _loop(sock: socket.socket) -> None:
+def _loop(sock: socket.socket, port: int) -> None:
+    # Replies leave from the socket the packet came in on, so a phone behind NAT that
+    # sent to the internet port hears back from that same port.
     logging.info(
         "voice_bridge listening UDP %s (PCM/Opus mix + PC mic slot %s, aec=%s, opus=%s)",
-        _port,
+        port,
         PC_MIC_SLOT,
         "hdmi-monitor" if _aec_active() else "off",
         "yes" if opus_codec.available() else "no",
@@ -589,12 +600,42 @@ def _loop(sock: socket.socket) -> None:
             logging.warning("voice_bridge sendto %s failed: %s", addr, e)
 
 
-def start(port: int = DEFAULT_PORT) -> Dict:
+def _wan_port_live() -> int:
+    return _wan_port if (_wan_thread and _wan_thread.is_alive()) else 0
+
+
+def _start_wan_listener(port: int) -> None:
+    """Listen on the internet voice port too. A busy port is skipped, not fatal."""
+    global _wan_thread, _wan_sock, _wan_port
+    _wan_port = 0
+    port = int(port or 0)
+    if port <= 0 or port == _port:
+        return
+    # No SO_REUSEADDR: if anything else holds the port, binding must fail rather than share it.
+    wsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        wsock.bind(("0.0.0.0", port))
+    except OSError as e:
+        wsock.close()
+        logging.warning(
+            "voice_bridge: UDP %s unavailable (%s); voice from the internet needs UDP %s forwarded",
+            port,
+            e,
+            _port,
+        )
+        return
+    _wan_sock = wsock
+    _wan_port = port
+    _wan_thread = threading.Thread(target=_loop, args=(wsock, port), daemon=True, name="gs-voice-wan")
+    _wan_thread.start()
+
+
+def start(port: int = DEFAULT_PORT, wan_port: Optional[int] = None) -> Dict:
     global _thread, _sock, _port
     if _thread and _thread.is_alive():
         mic = ensure_pc_mic_device()
         _start_pc_feeder()
-        out = {"ok": True, "port": _port, "already": True}
+        out = {"ok": True, "port": _port, "voiceWanPort": _wan_port_live(), "already": True}
         out.update(_pc_mic_status(mic))
         return out
     _stop.clear()
@@ -603,8 +644,9 @@ def start(port: int = DEFAULT_PORT) -> Dict:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("0.0.0.0", _port))
     _sock = sock
-    _thread = threading.Thread(target=_loop, args=(sock,), daemon=True, name="gs-voice")
+    _thread = threading.Thread(target=_loop, args=(sock, _port), daemon=True, name="gs-voice")
     _thread.start()
+    _start_wan_listener(DEFAULT_WAN_PORT if wan_port is None else wan_port)
     mic = ensure_pc_mic_device()
     _start_pc_feeder()
     try:
@@ -616,6 +658,7 @@ def start(port: int = DEFAULT_PORT) -> Dict:
     out = {
         "ok": True,
         "port": _port,
+        "voiceWanPort": _wan_port_live(),
         "sampleRate": SAMPLE_RATE,
         "isolation": "client-udp-only",
         "opus": opus_codec.available(),
@@ -626,15 +669,19 @@ def start(port: int = DEFAULT_PORT) -> Dict:
 
 
 def stop() -> None:
+    global _wan_port
     _stop.set()
     _stop_pc_feeder()
-    if _sock:
-        try:
-            _sock.close()
-        except OSError:
-            pass
-    if _thread:
-        _thread.join(timeout=1)
+    for s in (_sock, _wan_sock):
+        if s:
+            try:
+                s.close()
+            except OSError:
+                pass
+    for t in (_thread, _wan_thread):
+        if t:
+            t.join(timeout=1)
+    _wan_port = 0
     opus_codec.reset_all()
     with _lock:
         _clients.clear()
@@ -697,6 +744,7 @@ def status() -> Dict:
     out = {
         "ok": True,
         "port": _port,
+        "voiceWanPort": _wan_port_live(),
         "running": bool(_thread and _thread.is_alive()),
         "clients": n,
         "slots": slots,

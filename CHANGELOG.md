@@ -4,6 +4,9 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+### Added
+- **Voice from a phone on the internet gets through the usual port forwards.** The voice mixer (phone mic to the PC, party voice) also listens on UDP 48010 and reports it to the app as `voiceWanPort`. GabeSphere 1.0.1 sends voice there when it reaches the PC at its internet address. Before, voice went only to UDP 48020, which is in neither Moonlight's port-forward list nor this tool's “TCP and UDP 47984–48010”, so the router dropped it while the stream itself worked. Sunshine uses 48010 for TCP only. Replies leave from the port the phone sent to. If something else holds UDP 48010 the mixer runs on 48020 alone and logs a warning. `GAMESPHERE_VOICE_WAN_PORT` changes the port; `0` turns it off.
+
 ## [1.5.40] — 2026-12-07
 
 ### Changed
