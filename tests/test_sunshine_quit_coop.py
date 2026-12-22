@@ -41,12 +41,14 @@ class SunshineQuitCoopTests(unittest.TestCase):
     def test_host_quit_closes_while_sunshine_busy(self):
         from host_tuning import sunshine_quit
 
+        # Sunshine app 12 is Hades, the game the session streamed.
+        apps = [{"name": f"App {i}"} for i in range(1, 12)] + [{"name": "Hades"}]
         with mock.patch.object(sunshine_quit, "_other_stream_clients_connected", return_value=False):
             with mock.patch.object(
                 sunshine_quit,
                 "_serverinfo",
                 return_value={"state": "SUNSHINE_SERVER_BUSY", "currentgame": "12"},
-            ):
+            ), mock.patch("host_tuning.sunshine_apps.load_apps", return_value=apps):
                 with mock.patch.object(sunshine_quit, "close_sunshine_app", return_value=True) as close:
                     self.assertTrue(
                         sunshine_quit.close_current_game({"reason": "host_quit", "game": "Hades"})
@@ -73,7 +75,7 @@ class SunshineQuitCoopTests(unittest.TestCase):
                                 {"reason": "host_quit", "game": "Hades"}
                             )
                         )
-                        close.assert_called_once_with("1145360")
+                        close.assert_called_once_with("1145360", sunshine_id="")
 
 
 if __name__ == "__main__":
