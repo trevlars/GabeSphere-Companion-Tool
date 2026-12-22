@@ -54,6 +54,21 @@ DAEMON_FLAGS = (
     "--host-daemon-status",
 )
 
+# The two flags that run the daemon itself (the others only manage it).
+RUN_FLAGS = ("--host-bridge", "--host-daemon")
+
+# One daemon per PC on Windows. The sign-in task and the Run entry each start
+# one, and first setup started one through the task and another itself; every
+# copy stayed up, and since the bridge's listening socket sets SO_REUSEADDR,
+# Windows let them all bind TCP 47998 and handed each connection to any of
+# them. The first copy to create this mutex runs; any later one exits at once.
+# Global, not Local: the ports belong to the whole PC, not to one sign-in.
+DAEMON_LOCK_NAME = "Global\\GameSphereHostBridge"
+_ERROR_ACCESS_DENIED = 5
+_ERROR_ALREADY_EXISTS = 183
+_SYNCHRONIZE = 0x00100000
+_daemon_lock_handle: Optional[int] = None
+
 
 def host_bridge_enabled() -> bool:
     val = os.environ.get("GAMESPHERE_ENABLE_HOST_BRIDGE", "1").strip().lower()
@@ -137,6 +152,151 @@ def _windows_pid_is_ours(pid: int) -> bool:
     """
     row = _windows_tasklist_row(pid)
     return bool(row) and _windows_image_is_ours(row)
+
+
+class _Win32Mutex:
+    """CreateMutexW / OpenMutexW, each with the error code it left (a seam for tests)."""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.CreateMutexW.restype = wintypes.HANDLE
+        k32.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.OpenMutexW.restype = wintypes.HANDLE
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+        self._ctypes = ctypes
+        self._k32 = k32
+
+    def create(self, name: str) -> tuple[Optional[int], int]:
+        self._ctypes.set_last_error(0)
+        handle = self._k32.CreateMutexW(None, False, name)
+        return handle, self._ctypes.get_last_error()
+
+    def open(self, name: str) -> tuple[Optional[int], int]:
+        self._ctypes.set_last_error(0)
+        handle = self._k32.OpenMutexW(_SYNCHRONIZE, False, name)
+        return handle, self._ctypes.get_last_error()
+
+    def close(self, handle: int) -> None:
+        self._k32.CloseHandle(handle)
+
+
+def _win32_mutex() -> _Win32Mutex:
+    return _Win32Mutex()
+
+
+def _acquire_daemon_lock() -> bool:
+    """Take the one-daemon lock; False when another daemon holds it.
+
+    Windows only: elsewhere systemd and launchd keep a single copy. The handle
+    stays open for the life of the process, and Windows lets go of it when the
+    process ends, however it ends.
+    """
+    global _daemon_lock_handle
+    if sys.platform != "win32" or _daemon_lock_handle:
+        return True
+    try:
+        api = _win32_mutex()
+        handle, err = api.create(DAEMON_LOCK_NAME)
+    except Exception as exc:
+        logging.warning("host daemon lock unavailable (%s); starting without it", exc)
+        return True
+    if handle and err == _ERROR_ALREADY_EXISTS:
+        api.close(handle)
+        return False
+    if not handle:
+        if err == _ERROR_ACCESS_DENIED:
+            # It exists, made by a copy this one may not open: an elevated
+            # daemon seen from a normal one, or another user's.
+            return False
+        logging.warning("host daemon lock not created (error %s); starting without it", err)
+        return True
+    _daemon_lock_handle = handle
+    return True
+
+
+def _release_daemon_lock() -> None:
+    global _daemon_lock_handle
+    handle, _daemon_lock_handle = _daemon_lock_handle, None
+    if handle and sys.platform == "win32":
+        try:
+            _win32_mutex().close(handle)
+        except Exception:
+            pass
+
+
+def _daemon_lock_held() -> bool:
+    """Does a running daemon hold the lock? Windows only; False elsewhere or when unknown."""
+    if sys.platform != "win32":
+        return False
+    if _daemon_lock_handle:
+        return True
+    try:
+        api = _win32_mutex()
+        handle, err = api.open(DAEMON_LOCK_NAME)
+    except Exception:
+        return False
+    if handle:
+        api.close(handle)
+        return True
+    return err == _ERROR_ACCESS_DENIED
+
+
+def _is_daemon_argv(argv: Sequence[str], name: str = "") -> bool:
+    """Is this the command line of a running daemon of ours (not --host-daemon-status etc.)?"""
+    args = [str(a) for a in (argv or [])]
+    if not any(a in RUN_FLAGS for a in args[1:]):
+        return False
+    image = (name or ntpath.basename(args[0] if args else "")).lower()
+    frozen = getattr(sys, "frozen", False)
+    ours = {WINDOWS_EXE_NAME, *WINDOWS_EXE_LEGACY_NAMES}
+    if frozen:
+        ours.add(ntpath.basename(daemon_command()[0]))
+    if image in {n.lower() for n in ours if n}:
+        return True
+    # A source checkout runs python main.py --host-bridge; a built copy never runs python.
+    return (
+        "python" in image
+        and not frozen
+        and any(ntpath.basename(a).lower() == "main.py" for a in args[1:])
+    )
+
+
+def _windows_daemon_pids() -> List[int]:
+    """This user's running daemons, one PID each: the program, not its one-file loader.
+
+    The PID file names only the last daemon that started, so it is not enough
+    to stop them all. A one-file build runs as a loader and a program with the
+    same command line; the loader is left to remove its unpacked files.
+    """
+    try:
+        import psutil
+    except Exception:
+        return []
+    me = os.getpid()
+    try:
+        user = (psutil.Process(me).username() or "").lower()
+    except Exception:
+        user = ""
+    found: Dict[int, int] = {}
+    for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "username"]):
+        try:
+            info = proc.info
+            pid = int(info.get("pid") or 0)
+            if pid <= 0 or pid == me or not _is_daemon_argv(info.get("cmdline") or [], info.get("name") or ""):
+                continue
+            owner = (info.get("username") or "").lower()
+            if user and owner != user:
+                continue
+            found[pid] = int(info.get("ppid") or 0)
+        except (psutil.Error, TypeError, ValueError):
+            continue
+    loaders = {ppid for ppid in found.values() if ppid in found}
+    return sorted(pid for pid in found if pid not in loaders)
 
 
 def _windows_tasklist_row(pid: int) -> Optional[str]:
@@ -596,9 +756,13 @@ def install_windows() -> Dict[str, Any]:
     results: Dict[str, Any] = {"ok": True, "exe": exe, "args": args}
     run_ok = _windows_register_run(exe, args)
     results["hkcu_run"] = run_ok
-    task_ok, task_msg = _windows_register_task(exe, args, run_now=not is_running())
+    task_ok, task_msg = _windows_register_task(exe, args)
     results["task"] = task_ok
     results["task_output"] = task_msg
+    # Start one copy, the way sign-in does: through the task. Starting another
+    # here while that one still unpacks would only find the lock taken.
+    if task_ok and not is_running() and _windows_run_task():
+        results["started_by_task"] = _wait_for_daemon(*_spawn_confirm())
     spawned = spawn_detached() if not is_running() else False
     results["spawned"] = spawned
     try:
@@ -629,8 +793,8 @@ def uninstall_windows() -> Dict[str, Any]:
         capture_output=True,
         timeout=15,
     )
-    stop_daemon_process()
-    return {"ok": True}
+    stopped = stop_daemon_process()
+    return {"ok": True, "stopped": stopped}
 
 
 def _windows_register_run(exe: str, args: str) -> bool:
@@ -688,15 +852,14 @@ def _windows_task_points_at(exe: str) -> Optional[bool]:
     return os.path.normcase(exe) in os.path.normcase(queried.stdout or "")
 
 
-def _windows_register_task(exe: str, args: str, *, run_now: bool = True) -> tuple[bool, str]:
+def _windows_register_task(exe: str, args: str) -> tuple[bool, str]:
+    """Install (or repoint) the sign-in task. Starting it is up to the caller."""
     import tempfile
 
     from host_tuning.win_subprocess import run_hidden
 
     matches = _windows_task_points_at(exe)
     if matches:
-        if run_now and not is_running():
-            run_hidden(["schtasks", "/Run", "/TN", TASK_NAME], timeout=15)
         return True, "existing"
     if matches is False:
         logging.info("Refreshing %s — logon task pointed at a different exe", TASK_NAME)
@@ -713,8 +876,6 @@ def _windows_register_task(exe: str, args: str, *, run_now: bool = True) -> tupl
             timeout=20,
         )
         if created.returncode == 0:
-            if run_now and not is_running():
-                run_hidden(["schtasks", "/Run", "/TN", TASK_NAME], timeout=15)
             return True, (created.stdout or "").strip() or TASK_NAME
         # Fallback: ONLOGON without XML restart policy.
         tr = f'"{exe}" {args}'.strip()
@@ -733,6 +894,33 @@ def _windows_register_task(exe: str, args: str, *, run_now: bool = True) -> tupl
             os.remove(tmp.name)
         except OSError:
             pass
+
+
+def _windows_run_task() -> bool:
+    """Start the sign-in task now; True if Task Scheduler accepted it."""
+    from host_tuning.win_subprocess import run_hidden
+
+    try:
+        ran = run_hidden(["schtasks", "/Run", "/TN", TASK_NAME], capture_output=True, timeout=15)
+    except Exception as exc:
+        logging.debug("schtasks /Run failed: %s", exc)
+        return False
+    return ran.returncode == 0
+
+
+def _spawn_confirm() -> tuple[float, float]:
+    """(seconds, interval) to wait for a daemon that was just started."""
+    return SPAWN_CONFIRM_BUILT if getattr(sys, "frozen", False) else SPAWN_CONFIRM_SOURCE
+
+
+def _wait_for_daemon(wait_s: float, step_s: float) -> bool:
+    """Wait until a daemon runs; False if none came up in time."""
+    give_up = time.monotonic() + wait_s - step_s / 2
+    while time.monotonic() < give_up:
+        time.sleep(step_s)
+        if is_running():
+            return True
+    return False
 
 
 def windows_status() -> Dict[str, Any]:
@@ -788,12 +976,16 @@ def spawn_detached() -> bool:
         return False
     # Confirm it actually stayed up; reporting success for a process that died
     # immediately made the bridge look enabled with nothing on TCP 47998.
-    wait_s, step_s = SPAWN_CONFIRM_BUILT if getattr(sys, "frozen", False) else SPAWN_CONFIRM_SOURCE
+    wait_s, step_s = _spawn_confirm()
     # Half a step of slack, so rounding cannot add a look past wait_s.
     give_up = time.monotonic() + wait_s - step_s / 2
     while time.monotonic() < give_up:
         time.sleep(step_s)
         if proc.poll() is not None:
+            # A copy that found another daemon holding the lock exits at once;
+            # that one is up, which is what was asked for.
+            if is_running():
+                return True
             logging.warning(
                 "host daemon exited immediately (code %s) — autostart not healthy",
                 proc.returncode,
@@ -801,16 +993,48 @@ def spawn_detached() -> bool:
             return False
         if is_running():
             return True
-    return proc.poll() is None
+    return proc.poll() is None or is_running()
 
 
-def stop_daemon_process() -> None:
-    """Stop our daemon PID only. Never taskkill Sunshine."""
+# How long stop_daemon_process waits for stopped daemons to be gone: (seconds, interval).
+STOP_CONFIRM = (10.0, 0.25)
+
+
+def stop_daemon_process() -> bool:
+    """Stop our daemons, never Sunshine. True when none of them is left running.
+
+    The PID file names one daemon. On Windows every other daemon of ours is
+    stopped too (an earlier version could leave two), and each process is
+    identified by the task list before it is ended. Waiting until they are gone
+    lets a restart's new copy take the daemon lock.
+    """
+    me = os.getpid()
+    targets: List[int] = []
     pid = _read_pid()
-    if not pid or pid == os.getpid():
-        return
-    if not _pid_alive(pid):
-        return
+    if pid and pid != me and _pid_alive(pid):
+        targets.append(pid)
+    if sys.platform == "win32":
+        for other in _windows_daemon_pids():
+            if other != me and other not in targets and _pid_alive(other):
+                targets.append(other)
+    for target in targets:
+        _stop_pid(target)
+    if sys.platform != "win32" or not targets:
+        return True
+    wait_s, step_s = STOP_CONFIRM
+    give_up = time.monotonic() + wait_s
+    left = targets
+    while True:
+        left = [t for t in left if _pid_alive(t)]
+        if not left or time.monotonic() >= give_up:
+            break
+        time.sleep(step_s)
+    if left:
+        logging.warning("host daemon still running after stop: %s", left)
+    return not left
+
+
+def _stop_pid(pid: int) -> None:
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError:
@@ -826,6 +1050,10 @@ def is_running() -> bool:
         active = _systemctl_user(["is-active", UNIT_NAME])
         if (active.stdout or "").strip() == "active":
             return True
+    # Windows: the lock shows a daemon even before it writes the PID file, and
+    # whatever copy started it.
+    if _daemon_lock_held():
+        return True
     pid = _read_pid()
     return bool(pid and _pid_alive(pid))
 
@@ -893,13 +1121,20 @@ def restart_host_bridge_only() -> Dict[str, Any]:
             "output": (result.stderr or result.stdout or "").strip(),
             "sunshine_touched": False,
         }
-    stop_daemon_process()
+    if not stop_daemon_process():
+        # A new copy would only find the old one holding the lock.
+        return {"ok": False, "error": "daemon_still_running", "sunshine_touched": False}
     time.sleep(0.4)
     return {"ok": spawn_detached(), "sunshine_touched": False}
 
 
 def run_bridge_forever(port: int = 0) -> int:
     """Foreground loop for systemd / LaunchAgent / --host-daemon."""
+    # Before anything else: a second copy must not rewrite the prep scripts,
+    # the PID file or Sunshine's audio settings under the running one.
+    if not _acquire_daemon_lock():
+        logging.info("Another GabeSphere Companion host daemon is already running; this copy exits.")
+        return 0
     from host_tuning.bridge import GameSphereBridge
     from host_tuning.config import load_config
     from host_tuning import session_telemetry
@@ -997,6 +1232,7 @@ def run_bridge_forever(port: int = 0) -> int:
         os.remove(pid_path())
     except OSError:
         pass
+    _release_daemon_lock()
     return 0
 
 

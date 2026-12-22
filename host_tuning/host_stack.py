@@ -108,40 +108,72 @@ def open_linux_firewall() -> Dict[str, Any]:
     }
 
 
+def windows_firewall_rule_name(proto: str, port: int) -> str:
+    return f"GameSphere Companion {proto} {port}"
+
+
+def _windows_firewall_rule_count(name: str) -> int:
+    """How many firewall rules carry ``name``: 0 when there is none (or netsh did not answer)."""
+    try:
+        from host_tuning.win_subprocess import run_hidden
+
+        shown = run_hidden(
+            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={name}"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return 0
+    if shown.returncode != 0:
+        return 0
+    # netsh underlines each rule's name with a row of dashes. The words around
+    # it are translated; the dashes are not.
+    rows = [line.strip() for line in (shown.stdout or "").splitlines()]
+    return max(1, sum(1 for row in rows if row and set(row) == {"-"}))
+
+
+def _ensure_windows_rule(proto: str, port: int) -> Dict[str, Any]:
+    """One inbound allow rule per port, however often setup runs.
+
+    Up to 1.5.42 this added the rule again every time it ran, under the same name.
+    An existing rule is left alone (the user may have changed it); duplicates
+    from earlier runs are replaced by a single rule.
+    """
+    name = windows_firewall_rule_name(proto, port)
+    found = _windows_firewall_rule_count(name)
+    if found == 1:
+        return {"port": port, "proto": proto, "ok": True, "existing": True}
+    if found > 1:
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}"])
+    added = _run(
+        [
+            "netsh",
+            "advfirewall",
+            "firewall",
+            "add",
+            "rule",
+            f"name={name}",
+            "dir=in",
+            "action=allow",
+            f"protocol={proto}",
+            f"localport={port}",
+        ]
+    )
+    row: Dict[str, Any] = {"port": port, "proto": proto, "ok": added}
+    if found > 1:
+        row["replaced"] = found
+    return row
+
+
 def open_windows_firewall() -> Dict[str, Any]:
     if sys.platform != "win32":
         return {"ok": True, "skipped": "not windows"}
     results: List[Dict[str, Any]] = []
     for port in TCP_PORTS:
-        name = f"GameSphere Companion TCP {port}"
-        cmd = [
-            "netsh",
-            "advfirewall",
-            "firewall",
-            "add",
-            "rule",
-            f"name={name}",
-            "dir=in",
-            "action=allow",
-            "protocol=TCP",
-            f"localport={port}",
-        ]
-        results.append({"port": port, "proto": "TCP", "ok": _run(cmd)})
+        results.append(_ensure_windows_rule("TCP", port))
     for port in UDP_PORTS:
-        name = f"GameSphere Companion UDP {port}"
-        cmd = [
-            "netsh",
-            "advfirewall",
-            "firewall",
-            "add",
-            "rule",
-            f"name={name}",
-            "dir=in",
-            "action=allow",
-            "protocol=UDP",
-            f"localport={port}",
-        ]
-        results.append({"port": port, "proto": "UDP", "ok": _run(cmd)})
+        results.append(_ensure_windows_rule("UDP", port))
     return {"ok": True, "rules": results, "never": list(NEVER_PORTS)}
 
 
