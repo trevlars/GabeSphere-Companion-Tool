@@ -24,10 +24,54 @@ $WatchMode = [bool]$Watch -or ($env:GAMESPHERE_CLOSE_WATCHER -eq "1")
 
 $Log = Join-Path ($env:TEMP) "gamesphere-steam-close.log"
 
+# The Sunshine app this game ran as: Sunshine gives undo commands SUNSHINE_APP_ID,
+# the Companion passes GAMESPHERE_CLOSE_SUNSHINE_ID, the watcher gets it from its starter.
+$SunshineId = ""
+foreach ($name in @("GAMESPHERE_CLOSE_SUNSHINE_ID", "SUNSHINE_APP_ID", "APOLLO_APP_ID")) {
+    $value = [string][Environment]::GetEnvironmentVariable($name)
+    if (($value -match '^\d+$') -and ($value -ne "0")) { $SunshineId = $value; break }
+}
+$ServerInfoUrl = "http://127.0.0.1:47989/serverinfo"
+if ($env:GAMESPHERE_CLOSE_SERVERINFO_URL) { $ServerInfoUrl = $env:GAMESPHERE_CLOSE_SERVERINFO_URL }
+$script:SeenOther = ($env:GAMESPHERE_CLOSE_SEEN_OTHER -eq "1")
+$script:Relaunched = $false
+
 function Write-CloseLog([string]$Message) {
     $line = "gamesphere-steam-close: $Message"
     Write-Output $line
     try { Add-Content -Path $Log -Value $line -ErrorAction SilentlyContinue } catch {}
+}
+
+# Sunshine's <currentgame> now ("0" when nothing runs); $null when it does not answer.
+function Get-SunshineCurrentApp {
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri $ServerInfoUrl -TimeoutSec 2
+        $current = ([string]([xml]$resp.Content).root.currentgame).Trim()
+        if (-not $current) { return "0" }
+        return $current
+    } catch {
+        return $null
+    }
+}
+
+# Has Sunshine started this game's app again since the quit? A launch of the same title
+# while the sweeps run is the user's and must not be killed. "Again" needs a look that
+# found the app not running; without the Sunshine app id nothing can be told.
+function Test-Relaunched {
+    if ($script:Relaunched) { return $true }
+    if (-not $SunshineId) { return $false }
+    $current = Get-SunshineCurrentApp
+    if ($null -eq $current) { return $false }
+    if ($current -ne $SunshineId) {
+        $script:SeenOther = $true
+        return $false
+    }
+    if ($script:SeenOther) {
+        $script:Relaunched = $true
+        Write-CloseLog "Sunshine runs app $SunshineId again: a new launch, leaving its processes alone"
+    }
+    return $script:Relaunched
 }
 
 function Get-IdStrings([string]$Raw) {
@@ -237,6 +281,10 @@ function Invoke-Sweep([double]$Seconds) {
         $attempt += 1
         $found = Get-Targets
         $lastRoots = $found.Roots
+        # After the look, before any kill: Sunshine reports the app again before Steam
+        # starts a new launch's processes, so none of these targets can be from a launch
+        # this check did not see.
+        if (Test-Relaunched) { break }
         if (-not $found.Targets -or $found.Targets.Count -eq 0) {
             if (-not $emptyLogged) {
                 Write-CloseLog "no matching processes yet (scanned $($found.Scanned)); watching"
@@ -265,6 +313,10 @@ Write-CloseLog ("request id={0} match={1} roots={2} exes={3}{4}" -f $AppId, (($I
 
 if ($WatchMode) {
     $result = Invoke-Sweep $WatchSec
+    if ($script:Relaunched) {
+        Write-CloseLog ("watcher stopped: app started again (killed_n={0})" -f $result.Killed.Count)
+        exit 0
+    }
     $left = Get-Targets
     if ($left.Targets -and $left.Targets.Count -gt 0) {
         Write-CloseLog ("watcher still running: {0}" -f ($left.Targets -join ","))
@@ -275,12 +327,22 @@ if ($WatchMode) {
 }
 
 $result = Invoke-Sweep $ForegroundSec
+if ($script:Relaunched) {
+    Write-CloseLog ("done killed_n={0}; app started again, no watcher" -f $result.Killed.Count)
+    exit 0
+}
 $left = Get-Targets
-if (-not $WatchMode) {
+if ($env:GAMESPHERE_CLOSE_NO_WATCH -eq "1") {
+    Write-CloseLog "no late-spawn watcher: the Quit App close keeps its own"
+} elseif (-not $WatchMode) {
     $self = $MyInvocation.MyCommand.Path
     if ($self -and -not $DryRun) {
         $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $self, $AppId, "-Watch")
         $env:GAMESPHERE_CLOSE_WATCHER = "1"
+        if ($SunshineId) {
+            $env:GAMESPHERE_CLOSE_SUNSHINE_ID = $SunshineId
+            $env:GAMESPHERE_CLOSE_SEEN_OTHER = $(if ($script:SeenOther) { "1" } else { "" })
+        }
         Start-Process -FilePath "powershell.exe" -ArgumentList $argList -WindowStyle Hidden | Out-Null
         Write-CloseLog ("spawned late-spawn watcher for {0}s" -f [int]$WatchSec)
     } elseif ($DryRun) {

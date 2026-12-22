@@ -13,6 +13,8 @@ exe can appear later. We:
   2. SIGTERM/KILL the matched tree children-first (never reaper-first).
   3. Keep a short foreground watch, then a detached watcher so late-spawned
      processes are still reaped without blocking Sunshine's undo.
+  4. Stop, and kill nothing more, once Sunshine runs this game's app again:
+     a new launch of the same title is not a leftover of the old one.
 
 Does not kill the Steam client, Sunshine/Apollo, or gamescope.
 """
@@ -65,6 +67,9 @@ FOREGROUND_SEC = float(os.environ.get("GAMESPHERE_CLOSE_FOREGROUND_SEC") or "8")
 WATCH_SEC = float(os.environ.get("GAMESPHERE_CLOSE_WATCH_SEC") or "180")
 WATCH_POLL = float(os.environ.get("GAMESPHERE_CLOSE_WATCH_POLL") or "1.5")
 
+# Sunshine's plain-HTTP serverinfo: <currentgame> is the app it runs (0 when none).
+SERVERINFO_URL = os.environ.get("GAMESPHERE_CLOSE_SERVERINFO_URL") or "http://127.0.0.1:47989/serverinfo"
+
 LOG = ""
 DRY = bool(os.environ.get("GAMESPHERE_CLOSE_DRYRUN"))
 
@@ -79,6 +84,66 @@ def log(msg: str) -> None:
             fh.write(line + "\n")
     except OSError:
         pass
+
+
+def sunshine_app_id() -> str:
+    """The Sunshine app this game ran as, '' if unknown.
+
+    Sunshine gives prep-cmd undo commands SUNSHINE_APP_ID; the Companion's
+    host-quit close passes GAMESPHERE_CLOSE_SUNSHINE_ID; the watcher gets it
+    from the run that started it.
+    """
+    for key in ("GAMESPHERE_CLOSE_SUNSHINE_ID", "SUNSHINE_APP_ID", "APOLLO_APP_ID"):
+        raw = (os.environ.get(key) or "").strip()
+        if raw.isdigit() and raw != "0":
+            return raw
+    return ""
+
+
+def sunshine_current_app() -> str | None:
+    """Sunshine's <currentgame> now ('0' when nothing runs); None when it does not answer."""
+    import urllib.request
+    import xml.etree.ElementTree as ET
+
+    try:
+        with urllib.request.urlopen(SERVERINFO_URL, timeout=1.5) as resp:
+            root = ET.fromstring(resp.read())
+    except Exception:
+        return None
+    return (root.findtext("currentgame") or "0").strip() or "0"
+
+
+class Relaunch:
+    """Has Sunshine started this game's app again since the quit?
+
+    The sweeps kill anything of the title, the watcher for minutes after a
+    quit. A launch of the same title in that time is the user's: it must not
+    be killed. Sunshine reports the app again only after it stopped running
+    it, so "again" needs a look that found it not running (``seen_other``,
+    also handed from the run that starts the watcher). Without the Sunshine
+    app id nothing can be told, and the sweeps work as before.
+    """
+
+    def __init__(self, sunshine_id: str = "", seen_other: bool = False) -> None:
+        self.sunshine_id = sunshine_id
+        self.seen_other = seen_other
+        self.detected = False
+
+    def check(self) -> bool:
+        if self.detected:
+            return True
+        if not self.sunshine_id:
+            return False
+        current = sunshine_current_app()
+        if current is None:
+            return False
+        if current != self.sunshine_id:
+            self.seen_other = True
+            return False
+        if self.seen_other:
+            self.detected = True
+            log("Sunshine runs app %s again: a new launch, leaving its processes alone" % self.sunshine_id)
+        return self.detected
 
 
 def id_strings(raw: str) -> set[str]:
@@ -685,7 +750,13 @@ def pid_alive(pid: int) -> bool:
         return False
 
 
-def sweep(ids: set[str], needles: list[str], exes: list[str], seconds: float) -> tuple[set[int], set[int]]:
+def sweep(
+    ids: set[str],
+    needles: list[str],
+    exes: list[str],
+    seconds: float,
+    relaunch: Relaunch | None = None,
+) -> tuple[set[int], set[int]]:
     killed: set[int] = set()
     last_roots: set[int] = set()
     deadline = time.time() + max(0.2, seconds)
@@ -695,6 +766,11 @@ def sweep(ids: set[str], needles: list[str], exes: list[str], seconds: float) ->
         attempt += 1
         targets, roots, scanned = collect_targets(ids, needles, exes)
         last_roots = roots
+        # After the look, before any kill: Sunshine reports the app again
+        # before Steam starts a new launch's processes, so none of these
+        # targets can belong to a launch this check did not see.
+        if relaunch is not None and relaunch.check():
+            break
         if not targets:
             if not empty_logged:
                 log("no matching processes yet (scanned %d); watching" % scanned)
@@ -749,10 +825,13 @@ def take_watcher_lock(raw: str) -> bool:
         return True
 
 
-def spawn_watcher(raw: str) -> None:
+def spawn_watcher(raw: str, relaunch: Relaunch | None = None) -> None:
     env = os.environ.copy()
     env["GAMESPHERE_CLOSE_WATCHER"] = "1"
     env["GAMESPHERE_CLOSE_APPID"] = raw
+    if relaunch is not None and relaunch.sunshine_id:
+        env["GAMESPHERE_CLOSE_SUNSHINE_ID"] = relaunch.sunshine_id
+        env["GAMESPHERE_CLOSE_SEEN_OTHER"] = "1" if relaunch.seen_other else ""
     cmd = [sys.executable, os.path.abspath(__file__), raw, "--watch"]
     if DRY:
         cmd.append("--dry-run")
@@ -818,9 +897,13 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     watch_mode = bool(args.watch or os.environ.get("GAMESPHERE_CLOSE_WATCHER"))
+    relaunch = Relaunch(sunshine_app_id(), os.environ.get("GAMESPHERE_CLOSE_SEEN_OTHER") == "1")
     if watch_mode:
         take_watcher_lock(raw)
-        killed, last_roots = sweep(ids, needles, exes, WATCH_SEC)
+        killed, last_roots = sweep(ids, needles, exes, WATCH_SEC, relaunch)
+        if relaunch.detected:
+            log("watcher stopped: app started again (killed_n=%d)" % len(killed))
+            return 0
         leftover, _, _ = collect_targets(ids, needles, exes)
         if leftover:
             log("watcher still running: %s" % leftover)
@@ -828,9 +911,15 @@ def main(argv: list[str] | None = None) -> int:
         log("watcher done killed_n=%d last_roots=%s" % (len(killed), sorted(last_roots)))
         return 0
 
-    killed, last_roots = sweep(ids, needles, exes, FOREGROUND_SEC)
+    killed, last_roots = sweep(ids, needles, exes, FOREGROUND_SEC, relaunch)
+    if relaunch.detected:
+        log("done killed_n=%d; app started again, no watcher" % len(killed))
+        return 0
     leftover, _, _ = collect_targets(ids, needles, exes)
-    spawn_watcher(raw)
+    if os.environ.get("GAMESPHERE_CLOSE_NO_WATCH") == "1":
+        log("no late-spawn watcher: the Quit App close keeps its own")
+    else:
+        spawn_watcher(raw, relaunch)
     log("done killed_n=%d last_roots=%s leftover=%s" % (len(killed), sorted(last_roots), leftover))
     return 0
 
