@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.33** — host quit closes PC game; Decky Companion UI + mic test; 5.1 stream audio + Opus mic. Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.42** — the Windows app has the GabeSphere look: Setup, Library and Activity cards, a Found / Not found state on each path, Preview, and the host bridge status at the top. Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

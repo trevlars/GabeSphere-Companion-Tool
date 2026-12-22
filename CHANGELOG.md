@@ -4,6 +4,8 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.42] — 2026-12-22
+
 ### Changed
 - **The Windows app has a new look that matches GabeSphere**: the app's red backdrop and dark cards, the GabeSphere mark and wordmark, Segoe UI Variable type where Windows has it (Segoe UI otherwise), and Windows' own icons. On Windows 11 the title bar takes the backdrop's colour.
 - **Three cards instead of one long form.** **Setup** holds the host choice, your paths and the import options; **Library** holds **Import games**, **Preview** and **Remove all games…**; **Activity** shows the log. Paths most setups never change (the Steam and host programs, Epic, Xbox and Game Pass, a custom games list, the shortcuts folder) are under **More sources and paths**.
