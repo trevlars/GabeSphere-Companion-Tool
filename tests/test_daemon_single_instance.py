@@ -154,6 +154,70 @@ class IsRunningTests(_LockState):
             self.assertFalse(hd.is_running())
 
 
+@unittest.skipUnless(os.name == "nt", "needs Windows")
+class RealMutexTests(_LockState):
+    """The real CreateMutexW / OpenMutexW, under a name no daemon uses."""
+
+    def setUp(self):
+        super().setUp()
+        import uuid
+
+        self.name = "Global\\GameSphereHostBridgeTest-" + uuid.uuid4().hex
+        patcher = mock.patch.object(hd, "DAEMON_LOCK_NAME", self.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(hd._release_daemon_lock)  # noqa: SLF001
+
+    def _other_process(self):
+        """Ask a second Python process for the lock while this one may hold it."""
+        import subprocess
+
+        probe = (
+            "import sys; sys.path.insert(0, sys.argv[1])\n"
+            "from host_tuning import host_daemon as hd\n"
+            "hd.DAEMON_LOCK_NAME = sys.argv[2]\n"
+            "print('HELD=%s' % hd._daemon_lock_held())\n"
+            "print('ACQUIRED=%s' % hd._acquire_daemon_lock())\n"
+        )
+        ran = subprocess.run(
+            [sys.executable, "-c", probe, ROOT, self.name],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        return ran.stdout + ran.stderr
+
+    def test_the_first_process_gets_it_and_a_second_does_not(self):
+        self.assertFalse(hd._daemon_lock_held())  # noqa: SLF001
+        self.assertTrue(hd._acquire_daemon_lock())  # noqa: SLF001
+        out = self._other_process()
+        self.assertIn("HELD=True", out)
+        self.assertIn("ACQUIRED=False", out)
+
+    def test_it_is_free_again_once_let_go(self):
+        self.assertTrue(hd._acquire_daemon_lock())  # noqa: SLF001
+        hd._release_daemon_lock()  # noqa: SLF001
+        out = self._other_process()
+        self.assertIn("HELD=False", out)
+        self.assertIn("ACQUIRED=True", out)
+
+    def test_the_raw_calls_report_an_existing_mutex(self):
+        api = hd._win32_mutex()  # noqa: SLF001
+        first, err = api.create(self.name)
+        self.assertTrue(first)
+        self.assertEqual(err, 0)
+        second, err = api.create(self.name)
+        self.assertTrue(second)
+        self.assertEqual(err, hd._ERROR_ALREADY_EXISTS)  # noqa: SLF001
+        opened, _ = api.open(self.name)
+        self.assertTrue(opened)
+        for handle in (first, second, opened):
+            api.close(handle)
+        gone, err = api.open(self.name)
+        self.assertFalse(gone)
+        self.assertEqual(err, 2)  # ERROR_FILE_NOT_FOUND
+
+
 class _FakeProc:
     def __init__(self, exit_code=None):
         self.returncode = exit_code
