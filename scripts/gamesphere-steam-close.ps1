@@ -294,13 +294,15 @@ function Invoke-Sweep([double]$Seconds) {
             continue
         }
         Write-CloseLog ("attempt {0} roots={1} targets={2}" -f $attempt, ($found.Roots -join ","), ($found.Targets -join ","))
-        foreach ($pid in $found.Targets) {
-            Stop-Target $pid
-            [void]$killed.Add([int]$pid)
+        # $pid is PowerShell's read-only $PID (names are case-insensitive): "foreach ($pid ...)" threw
+        # "Cannot overwrite variable PID" and nothing was ever closed on Windows.
+        foreach ($targetPid in $found.Targets) {
+            Stop-Target $targetPid
+            [void]$killed.Add([int]$targetPid)
         }
         Start-Sleep -Milliseconds 450
-        foreach ($pid in $found.Targets) {
-            if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Stop-Target $pid }
+        foreach ($targetPid in $found.Targets) {
+            if (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) { Stop-Target $targetPid }
         }
         $left = Get-Targets
         if (-not $left.Targets -or $left.Targets.Count -eq 0) { break }
