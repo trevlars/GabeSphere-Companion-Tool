@@ -36,15 +36,15 @@ Verbs the daemon serves: JOINPIN, INVITE, JOINREQ / JOINACK, WANNAPLAY, PLAYREG 
 
 1. [Download `GabeSphereCompanionTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest) from Releases.
 2. **Right-click → Run as administrator.**
-3. In the app, pick **Sunshine** or **Apollo** (buttons at the top).
-4. Click **Run importer**.
+3. Under **Setup**, pick **Sunshine** or **Apollo**.
+4. Click **Import games**.
 
 ### First time tips
 
-- Turn on **Dry run (preview only)** to see what would change without writing files.
-- Paths are pre-filled for a normal Steam + Sunshine/Apollo install. Use **Browse…** only if yours is different.
-- **Check for updates** in the app (also runs on launch) downloads a newer `.exe` when a release is available. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt; `GAMESPHERE_AUTO_UPDATE=0` turns the check off.
-- Closing the importer does **not** stop Companion. A hidden host daemon (`GabeSphereCompanionTool.exe --host-daemon`) is registered at logon via Task Scheduler (restart on crash) plus HKCU Run. A tray icon stays in the notification area. This is the Windows host daemon — not a Windows Service (those need elevation and would not see your user Sunshine/Steam files).
+- Click **Preview** to see what an import would change without writing files.
+- Paths are pre-filled for a normal Steam + Sunshine/Apollo install, and each one says whether it was found. Change a path (type it, or use the folder button beside it) only if yours is different. The Steam and host programs, Epic, Xbox, a custom games list and the shortcuts folder are under **More sources and paths**.
+- **Updates** at the top of the window (the check also runs on launch) downloads a newer `.exe` when a release is available. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt; `GAMESPHERE_AUTO_UPDATE=0` turns the check off.
+- Closing the importer does **not** stop Companion. A hidden host daemon (`GabeSphereCompanionTool.exe --host-daemon`) is registered at logon via Task Scheduler (restart on crash) plus HKCU Run. A tray icon stays in the notification area, and the **Host bridge** chip at the top of the window shows whether the daemon is running (click **Host bridge off · Start** to start it). This is the Windows host daemon — not a Windows Service (those need elevation and would not see your user Sunshine/Steam files).
 
 Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0`, or `GabeSphereCompanionTool.exe --host-daemon-uninstall`.
 
@@ -193,7 +193,7 @@ Re-running import is safe — it refreshes the list and fixes older launch/quit 
 
 ## Mic to PC
 
-Same button on every OS: **Set up mic for GabeSphere** (Windows GUI) or `gamesphere-import --setup-mic`.
+**Mic to PC** at the top of the Windows app, or `gamesphere-import --setup-mic` on any OS.
 
 GabeSphere sends the phone mic over VBAN (stream `GameSphere`, UDP `6980`). The Companion Tool configures the PC receiver and shows your LAN IP — then you paste that IP in GabeSphere → **Send mic to PC**.
 
@@ -269,7 +269,7 @@ New versions come from [GitHub Releases](https://github.com/trevlars/GabeSphere-
 
 | Platform | How |
 |----------|-----|
-| **Windows GUI** | Checks on launch; **Check for updates** downloads the matching `.exe`. The app closes, the new file replaces the old one a few seconds later, and the host daemon starts again; open the app again yourself. What the update did is noted in `%LOCALAPPDATA%\GameSphere\logs\update.log`. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt. |
+| **Windows GUI** | Checks on launch; **Updates** (top of the window) downloads the matching `.exe`. The app closes, the new file replaces the old one a few seconds later, and the host daemon starts again; open the app again yourself. What the update did is noted in `%LOCALAPPDATA%\GameSphere\logs\update.log`. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt. |
 | **Linux** | `install-linux.sh` / `install-flatpak.sh` enable `gamesphere-import-update.timer` (linger when needed) so the newest release applies daily and ~5 minutes after boot. Manual: `gamesphere-import --apply-update`. |
 | **macOS** | No `.app` timer. Source tree: `uv run main.py --apply-update`. |
 | **AppImage** | Portable — no timer. `--apply-update`, or use Flatpak / `install-linux.sh`. |
@@ -299,7 +299,7 @@ Shell-installer and AppImage installs update on their own. An AppImage keeps the
 | **No box art** for one title | Steam CDN gap; add optional SteamGridDB key. |
 | **Wrong paths** | `gamesphere-import --print-config`, then edit `.env` or open a GitHub issue. |
 | **Flatpak can’t restart Sunshine** | Ensure `systemctl --user status sunshine` works; try native install or `--no-restart` then restart manually. |
-| **Discord hears nothing (Windows mic)** | Discord input = **CABLE Output**. Re-run **Set up mic for GabeSphere**. Reboot once after VB-CABLE install. |
+| **Discord hears nothing (Windows mic)** | Discord input = **CABLE Output**. Re-run **Mic to PC**. Reboot once after VB-CABLE install. |
 | **Invite / WAN / JOINPIN dead** | Daemon must be up (`--host-daemon-status`). Router UPnP on. Never forward 47990. Restart the **bridge only**. |
 | **Guest pad steals host / extra Xbox pads (Linux)** | In emulators, the host daemon hides Steam `28de:11ff` clones (mode 000) while the emulator runs; launchers can run `gamesphere-hide-steam-clones.sh --force` before starting it. Native Steam / Proton games need the clones readable — `python3 -m host_tuning.couch_coop status` shows `clone_policy`. |
 

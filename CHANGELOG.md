@@ -4,6 +4,20 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+### Changed
+- **The Windows app has a new look that matches GabeSphere**: the app's red backdrop and dark cards, the GabeSphere mark and wordmark, Segoe UI Variable type where Windows has it (Segoe UI otherwise), and Windows' own icons. On Windows 11 the title bar takes the backdrop's colour.
+- **Three cards instead of one long form.** **Setup** holds the host choice, your paths and the import options; **Library** holds **Import games**, **Preview** and **Remove all games…**; **Activity** shows the log. Paths most setups never change (the Steam and host programs, Epic, Xbox and Game Pass, a custom games list, the shortcuts folder) are under **More sources and paths**.
+- **Each path says whether it is there**: Found, Not found, Created on import (for the folders an import makes), or Optional. A required path that is missing is marked in amber.
+- **Preview replaces the Dry run checkbox.** It runs the import without writing anything.
+- **The top of the window shows the host bridge**: on, starting, off (click it to start the daemon), or turned off (`GAMESPHERE_ENABLE_HOST_BRIDGE=0`). **Mic to PC** and **Updates** sit beside it; they were **Set up mic for GabeSphere** and **Check for updates**.
+- **Renamed controls**: **Run importer** is **Import games**, **Verbose logging** is **Detailed log**, and **Save config** is **Save**, which shows “Saved” instead of opening a dialog.
+- **The log is easier to read.** Times are dimmed, warnings and errors are labelled and coloured, and a progress bar runs while the tool works. **Copy** puts the log on the clipboard and **Clear** empties it. New lines no longer pull the log down while you read further up.
+- **The window fits the screen.** It opens centred at up to 1080 × 720 and smaller on a smaller screen. It was a fixed 760 × 820, which ran off the bottom of a 1080p screen at 150 % scaling.
+- **GabeSphere icons** on the window, the taskbar, the `.exe` and the tray icon (which was Windows' generic program icon). The Flatpak's app menu icon is the GabeSphere mark instead of the old “GS” placeholder.
+
+### Fixed
+- **Windows: the log of a second import or preview in the same window was lost**, and **Detailed log** only took effect on the first run after the app opened. The importer's logging stayed tied to the first run. Every run now shows its own log at the detail you picked.
+
 ## [1.5.41] — 2026-12-21
 
 ### Added

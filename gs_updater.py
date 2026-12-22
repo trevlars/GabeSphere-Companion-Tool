@@ -935,7 +935,7 @@ def cli_check(apply: bool = False) -> int:
     if not info.get("newer"):
         return 0
     if not apply:
-        print("Run with --apply-update to install, or use Check for updates in the GUI.")
+        print("Run with --apply-update to install, or use Updates in the Windows app.")
         return 0
     try:
         dest = apply_update(info)

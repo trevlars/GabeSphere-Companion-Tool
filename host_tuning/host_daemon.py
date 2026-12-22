@@ -1018,6 +1018,33 @@ def handle_argv(argv: Optional[Sequence[str]] = None) -> Optional[int]:
     return run_bridge_forever()
 
 
+def _windows_tray_icon(user32: Any, shell32: Any) -> int:
+    """Small GabeSphere icon for the notification area, or 0 to use the stock one.
+
+    A built copy takes the icon in its own exe; a source checkout loads
+    assets/gabesphere.ico.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        if getattr(sys, "frozen", False):
+            small = wintypes.HICON()
+            if shell32.ExtractIconExW(sys.executable, 0, None, ctypes.byref(small), 1) and small.value:
+                return small.value
+        ico = os.path.join(getattr(sys, "_MEIPASS", repo_root()), "assets", "gabesphere.ico")
+        if os.path.isfile(ico):
+            user32.LoadImageW.restype = wintypes.HANDLE
+            size_x = user32.GetSystemMetrics(49)  # SM_CXSMICON
+            size_y = user32.GetSystemMetrics(50)  # SM_CYSMICON
+            handle = user32.LoadImageW(None, ico, 1, size_x, size_y, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+            if handle:
+                return handle
+    except Exception:
+        pass
+    return 0
+
+
 def _windows_tray(stop: threading.Event) -> None:
     """Hidden notification-area icon. Closing the import wizard does not stop us."""
     if os.environ.get("GAMESPHERE_HOST_DAEMON_TRAY", "1").strip() in ("0", "false", "no"):
@@ -1099,7 +1126,7 @@ def _windows_tray(stop: threading.Event) -> None:
     nid.uID = 1
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
     nid.uCallbackMessage = WM_TRAY
-    nid.hIcon = user32.LoadIconW(None, ctypes.c_wchar_p(IDI_APPLICATION))
+    nid.hIcon = _windows_tray_icon(user32, shell32) or user32.LoadIconW(None, ctypes.c_wchar_p(IDI_APPLICATION))
     nid.szTip = "GabeSphere Companion — host daemon"
     shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
 

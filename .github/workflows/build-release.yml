@@ -161,9 +161,9 @@ jobs:
 
           1. Download **GabeSphereCompanionTool.exe** below.
           2. Right-click it and choose **Run as administrator** (it writes under Program Files).
-          3. Choose Sunshine or Apollo, save the config, and run the importer.
+          3. Choose Sunshine or Apollo and click **Import games**.
 
-          The first launch also sets up the host daemon. It starts with Windows and keeps running after you close the window. Later versions install from **Check for updates**.
+          The first launch also sets up the host daemon. It starts with Windows and keeps running after you close the window. Later versions install from **Updates** at the top of the window.
 
           ### Linux — Flatpak (recommended on Bazzite / Steam Deck)
 

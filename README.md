@@ -15,7 +15,7 @@ Desktop companion for **[GabeSphere](https://www.gabesphere.com)** on iOS, iPadO
 <p align="center">
   <img src="assets/readme-screenshot.png" alt="GabeSphere Companion Tool on Windows" width="720">
   <br>
-  <sub><b>Windows</b> — download <code>GabeSphereCompanionTool.exe</code>, run as administrator, click <b>Run importer</b>.</sub>
+  <sub><b>Windows</b> — download <code>GabeSphereCompanionTool.exe</code>, run as administrator, click <b>Import games</b>.</sub>
 </p>
 
 ---
@@ -50,7 +50,7 @@ The download files took the GabeSphere name in 1.5.40. Commands, services and se
 
 1. [Download `GabeSphereCompanionTool.exe`](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest).
 2. **Right-click → Run as administrator** (writes under Program Files).
-3. Pick **Sunshine** or **Apollo**, click **Run importer**.
+3. Pick **Sunshine** or **Apollo**, click **Import games**.
 
 The host daemon registers at logon automatically. Closing the wizard does not stop it. Opt out: `GAMESPHERE_ENABLE_HOST_BRIDGE=0` or `GabeSphereCompanionTool.exe --host-daemon-uninstall`.
 
@@ -127,7 +127,7 @@ You usually do **not** need a `.env` on a standard install.
 | Client | Open GabeSphere or Moonlight — games appear with art. Pair on LAN. |
 | Co-op / WAN / voice | Leave the daemon running; you do not keep the import window open. |
 | New games | Re-run import when you install something new. |
-| Preview | **Dry run** in the GUI or `--dry-run` on CLI. |
+| Preview | **Preview** in the Windows app or `--dry-run` on CLI. |
 
 **Updates:** [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). Windows GUI checks on launch; Linux Flatpak/git installs use `gamesphere-import-update.timer`. Set `GAMESPHERE_AUTO_UPDATE=apply` to install without prompting, or `GAMESPHERE_AUTO_UPDATE=0` to disable.
 

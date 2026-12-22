@@ -55,7 +55,7 @@ hidden_imports = [
     'glob2',
 ]
 
-# Bundle GabeSphere theme and logo (used by GUI)
+# Bundle the GabeSphere mark, wordmark and icon (window, header, tray)
 # In .spec files __file__ is not set. PyInstaller injects SPEC (path to this .spec file).
 import os
 try:
@@ -65,7 +65,7 @@ except NameError:
 _assets = os.path.join(_spec_dir, "assets")
 datas_list = []
 if os.path.isdir(_assets):
-    for name in ("gamesphere_theme.json", "gamesphere_logo.png"):
+    for name in ("gabesphere_mark.png", "gabesphere_wordmark.png", "gabesphere.ico"):
         p = os.path.join(_assets, name)
         if os.path.isfile(p):
             datas_list.append((p, "assets"))
@@ -114,6 +114,7 @@ exe = EXE(
     a.datas,
     [],
     name='GabeSphereCompanionTool',
+    icon=os.path.join(_assets, 'gabesphere.ico'),  # Explorer, taskbar and the tray icon
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
