@@ -4,6 +4,11 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.44] — 2026-12-22
+
+### Changed
+- **A Linux git install keeps its own edits when it updates.** An update used to discard every change made to the install's files, so a PC with its own audio or controller tweaks lost them at the next automatic update, and the only way to keep them was to turn updates off. Now the update sets the edits aside, moves to the new release and puts them back. If they no longer fit the new release, the update stops and the install stays on the version it was on, edits included; the update service reports a failure and tries again on its next run. If anything else goes wrong partway, the install also goes back to where it was. This applies to the update that brings 1.5.44 too, because the updater runs the new release's installer. `GAMESPHERE_KEEP_LOCAL_EDITS=0` discards the edits as before. Files git does not track are still removed; ignored ones (`.env`, `.venv`) stay.
+
 ## [1.5.43] — 2026-12-22
 
 ### Fixed

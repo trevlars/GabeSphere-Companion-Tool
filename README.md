@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.43** — ending a stream closes only that stream's game, a quick relaunch of the same Steam game is no longer closed, and on Windows one host daemon, one set of firewall rules and a Steam close helper that works. Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.44** — a Linux git install keeps its own edits when it updates, and an update they no longer fit stops and leaves the install as it was. Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
