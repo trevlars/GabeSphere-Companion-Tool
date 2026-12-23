@@ -34,14 +34,29 @@ if [[ -d "$INSTALL_DIR/.git" ]]; then
   echo "==> Updating existing checkout..."
   git -C "$INSTALL_DIR" fetch --tags origin
   if [[ -n "$REF" ]]; then
-    # Dirty HTPC trees (detached HEAD + leftover files) must not block release pins.
-    if ! git -C "$INSTALL_DIR" reset --hard; then
-      echo "==> Fixing install-dir ownership (Decky/root-owned files)..."
-      sudo chown -R "$(id -un):$(id -gn)" "$INSTALL_DIR"
-      git -C "$INSTALL_DIR" reset --hard
+    # Release pins keep the host's own edits to tracked files when they still apply to $REF, and
+    # stop the update (exit 3, install left as it was) when they do not. The helper comes from
+    # $REF itself, so a checkout that predates it still gets it.
+    helper="$(mktemp "${TMPDIR:-/tmp}/gamesphere-update-checkout.XXXXXX")"
+    if git -C "$INSTALL_DIR" show "$REF:scripts/gamesphere-update-checkout.sh" >"$helper" 2>/dev/null; then
+      rc=0
+      bash "$helper" "$INSTALL_DIR" "$REF" || rc=$?
+      rm -f "$helper"
+      if [[ "$rc" -ne 0 ]]; then
+        echo "==> Update to $REF stopped (exit $rc)." >&2
+        exit "$rc"
+      fi
+    else
+      rm -f "$helper"
+      # A release without the helper: discard local edits as before.
+      if ! git -C "$INSTALL_DIR" reset --hard; then
+        echo "==> Fixing install-dir ownership (Decky/root-owned files)..."
+        sudo chown -R "$(id -un):$(id -gn)" "$INSTALL_DIR"
+        git -C "$INSTALL_DIR" reset --hard
+      fi
+      git -C "$INSTALL_DIR" clean -fd
+      git -C "$INSTALL_DIR" checkout --force "$REF"
     fi
-    git -C "$INSTALL_DIR" clean -fd
-    git -C "$INSTALL_DIR" checkout --force "$REF"
   else
     git -C "$INSTALL_DIR" pull --ff-only || echo "==> git pull skipped (detached HEAD or offline checkout — using tree as-is)"
   fi

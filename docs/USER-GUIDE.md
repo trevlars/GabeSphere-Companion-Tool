@@ -270,7 +270,7 @@ New versions come from [GitHub Releases](https://github.com/trevlars/GabeSphere-
 | Platform | How |
 |----------|-----|
 | **Windows GUI** | Checks on launch; **Updates** (top of the window) downloads the matching `.exe`. The app closes, the new file replaces the old one a few seconds later, and the host daemon starts again; open the app again yourself. What the update did is noted in `%LOCALAPPDATA%\GameSphere\logs\update.log`. Set `GAMESPHERE_AUTO_UPDATE=apply` to skip the prompt. |
-| **Linux** | `install-linux.sh` / `install-flatpak.sh` enable `gamesphere-import-update.timer` (linger when needed) so the newest release applies daily and ~5 minutes after boot. Manual: `gamesphere-import --apply-update`. |
+| **Linux** | `install-linux.sh` / `install-flatpak.sh` enable `gamesphere-import-update.timer` (linger when needed) so the newest release applies daily and ~5 minutes after boot. Manual: `gamesphere-import --apply-update`. A git install keeps your own edits to its files: they are put back after the update, and if they no longer fit the new release the update stops and leaves the install as it was. `GAMESPHERE_KEEP_LOCAL_EDITS=0` discards them instead. |
 | **macOS** | No `.app` timer. Source tree: `uv run main.py --apply-update`. |
 | **AppImage** | Portable — no timer. `--apply-update`, or use Flatpak / `install-linux.sh`. |
 | **Any** | Re-run `install-flatpak.sh` / `install-linux.sh`, or download the latest [release](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). |

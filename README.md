@@ -129,7 +129,7 @@ You usually do **not** need a `.env` on a standard install.
 | New games | Re-run import when you install something new. |
 | Preview | **Preview** in the Windows app or `--dry-run` on CLI. |
 
-**Updates:** [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). Windows GUI checks on launch; Linux Flatpak/git installs use `gamesphere-import-update.timer`. Set `GAMESPHERE_AUTO_UPDATE=apply` to install without prompting, or `GAMESPHERE_AUTO_UPDATE=0` to disable.
+**Updates:** [GitHub Releases](https://github.com/trevlars/GabeSphere-Companion-Tool/releases/latest). Windows GUI checks on launch; Linux Flatpak/git installs use `gamesphere-import-update.timer`. A git install keeps your own edits to its files across updates, and stops an update they no longer fit (`GAMESPHERE_KEEP_LOCAL_EDITS=0` discards them instead). Set `GAMESPHERE_AUTO_UPDATE=apply` to install without prompting, or `GAMESPHERE_AUTO_UPDATE=0` to disable.
 
 ---
 
