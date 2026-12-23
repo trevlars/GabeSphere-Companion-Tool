@@ -24,6 +24,7 @@ from __future__ import annotations
 import collections
 import logging
 import os
+import re
 import shutil
 import socket
 import struct
@@ -77,6 +78,8 @@ PC_FRAME_BYTES = FRAME_BYTES * max(1, PC_SINK_RATE // SAMPLE_RATE) if PC_SINK_RA
 _PC_PREBUFFER_FRAMES = 8
 _PC_QUEUE_MAX = 20  # drop oldest beyond ~200 ms
 _FRAME_PERIOD = FRAME_MS / 1000.0
+# How often the feeder's PipeWire routing is checked (see _check_pc_feeder_route).
+_PC_FEEDER_ROUTE_CHECK_SEC = 2.0
 
 _lock = threading.Lock()
 _clients: Dict[Tuple[str, int], Dict] = {}
@@ -93,6 +96,7 @@ _pc_queue: Deque[bytes] = collections.deque()
 _pc_at = 0.0
 _pc_feeder: Optional[threading.Thread] = None
 _pc_proc: Optional[subprocess.Popen] = None
+_pc_route: Optional[threading.Thread] = None
 _pc_ready = False
 _pc_error: Optional[str] = None
 
@@ -418,8 +422,111 @@ def _set_pc_pcm(pcm: bytes, rate: int = 0) -> None:
         _pc_at = time.time()
 
 
+def _pc_feeder_cmd() -> List[str]:
+    """pacat playing the phone mic into the GabeSphere Mic sink, and nowhere else.
+
+    PipeWire falls back to the default output when the target sink is missing, and moves a
+    stream to another output when its sink goes away. On a streaming PC the default output is
+    what Sunshine captures, so the phone mic came back to the phone through the stream:
+    feedback (Trevor's HTPC, 2026-12-23). With these two properties pacat fails instead
+    (checked on PipeWire 1.6 / WirePlumber 0.5: "Stream error: No such entity"), and the feeder
+    loop starts it again once the sink exists. The application name stays "pacat": Bazzite's
+    audio scripts recognise the feeder by it and leave it alone.
+    """
+    return [
+        "pacat",
+        "--playback",
+        "--raw",
+        "--format=s16le",
+        f"--rate={PC_SINK_RATE}",
+        "--channels=1",
+        f"--device={PC_MIC_SINK}",
+        "--property=node.dont-fallback=true",
+        "--property=node.dont-reconnect=true",
+        # Bigger Pulse buffer; we pace on a monotonic clock below.
+        "--latency-msec=200",
+    ]
+
+
+def _parse_feeder_sink(sink_inputs: str, short_sinks: str, pid: int) -> Optional[Tuple[str, str]]:
+    """(sink-input index, sink name) of the stream owned by process ``pid``, from the text of
+    ``pactl list sink-inputs`` and ``pactl list short sinks``; None when it has no stream."""
+    names: Dict[str, str] = {}
+    for line in short_sinks.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            names[parts[0]] = parts[1]
+    for block in re.split(r"\n(?=Sink Input #)", sink_inputs):
+        head = re.search(r"Sink Input #(\d+)", block)
+        owner = re.search(r'application\.process\.id\s*=\s*"(\d+)"', block)
+        if not head or not owner or int(owner.group(1)) != pid:
+            continue
+        sink = re.search(r"^\s*Sink:\s*(\S+)", block, re.M)
+        sink_id = sink.group(1) if sink else ""
+        return head.group(1), names.get(sink_id, sink_id)
+    return None
+
+
+def _pc_feeder_sink(pid: int) -> Optional[Tuple[str, str]]:
+    # The long listing is translated; the parser reads the C locale's field names.
+    env = dict(os.environ, LC_ALL="C")
+    out: List[str] = []
+    try:
+        for args in (("list", "sink-inputs"), ("list", "short", "sinks")):
+            proc = subprocess.run(
+                ["pactl", *args], capture_output=True, text=True, timeout=3.0, check=False, env=env
+            )
+            out.append(proc.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _parse_feeder_sink(out[0], out[1], pid)
+
+
+def _check_pc_feeder_route() -> Optional[str]:
+    """Keep the feeder on the GabeSphere Mic sink. Returns "moved", "stopped" or None.
+
+    Whatever moves it (a script, a session's audio switch, a PipeWire policy), the phone mic
+    must not play on a real output for longer than one check.
+    """
+    proc = _pc_proc
+    if proc is None or proc.poll() is not None:
+        return None
+    found = _pc_feeder_sink(proc.pid)
+    if not found:
+        return None
+    sink_input, sink = found
+    if sink == PC_MIC_SINK:
+        return None
+    logging.warning(
+        "pc mic feeder was playing on %s instead of %s; moving it back "
+        "(on that output a stream would send the phone its own mic)",
+        sink,
+        PC_MIC_SINK,
+    )
+    try:
+        moved = _pactl("move-sink-input", sink_input, PC_MIC_SINK, timeout=3.0)
+        if moved.returncode == 0:
+            return "moved"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    logging.warning("pc mic feeder could not be moved; stopping it until %s is back", PC_MIC_SINK)
+    try:
+        proc.terminate()
+    except OSError:
+        pass
+    return "stopped"
+
+
+def _pc_route_loop() -> None:
+    while not _stop.wait(_PC_FEEDER_ROUTE_CHECK_SEC):
+        try:
+            _check_pc_feeder_route()
+        except Exception as exc:  # never let the check take the bridge down
+            logging.debug("pc mic feeder route check: %s", exc)
+
+
 def _pc_feeder_loop() -> None:
-    global _pc_proc
+    global _pc_proc, _pc_ready
     logging.info(
         "pc mic feeder targeting sink %s → source %s (%s) @ %s Hz (ring buffer)",
         PC_MIC_SINK,
@@ -440,19 +547,20 @@ def _pc_feeder_loop() -> None:
                 primed = False
                 continue
         if _pc_proc is None or _pc_proc.poll() is not None:
+            if _pc_proc is not None:
+                # It ended (sink gone, see _pc_feeder_cmd): don't spin on restarts.
+                _pc_proc = None
+                time.sleep(0.5)
+            if not _sink_exists(PC_MIC_SINK):
+                # Never start the feeder without its sink to land on.
+                _pc_ready = False
+                time.sleep(1.0)
+                next_t = time.monotonic()
+                primed = False
+                continue
             try:
                 _pc_proc = subprocess.Popen(
-                    [
-                        "pacat",
-                        "--playback",
-                        "--raw",
-                        "--format=s16le",
-                        f"--rate={PC_SINK_RATE}",
-                        "--channels=1",
-                        f"--device={PC_MIC_SINK}",
-                        # Bigger Pulse buffer; we pace on a monotonic clock below.
-                        "--latency-msec=200",
-                    ],
+                    _pc_feeder_cmd(),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -515,9 +623,12 @@ def _pc_feeder_loop() -> None:
 
 
 def _start_pc_feeder() -> None:
-    global _pc_feeder
+    global _pc_feeder, _pc_route
     ensure_pc_mic_device()
     _retire_vban_conf()
+    if os.name != "nt" and shutil.which("pactl") and not (_pc_route and _pc_route.is_alive()):
+        _pc_route = threading.Thread(target=_pc_route_loop, daemon=True, name="gs-pc-mic-route")
+        _pc_route.start()
     if _pc_feeder and _pc_feeder.is_alive():
         return
     _pc_feeder = threading.Thread(target=_pc_feeder_loop, daemon=True, name="gs-pc-mic")
