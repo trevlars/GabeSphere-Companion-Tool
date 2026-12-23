@@ -4,6 +4,11 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.47] — 2026-12-23
+
+### Fixed
+- **Linux: the phone's mic no longer plays on the PC's speakers and comes back through the stream.** The program that plays the phone's mic into the GabeSphere Mic device could end up on the PC's default output instead. A stream captures that output, so the phone heard its own voice coming back: feedback. It is now pinned to the GabeSphere Mic device. If the device is missing, it waits instead of playing on the default output, and nothing can move it to another output. A check every two seconds puts it back if it is ever found anywhere else. Windows sends the mic another way and is unchanged.
+
 ## [1.5.46] — 2026-12-22
 
 ### Added

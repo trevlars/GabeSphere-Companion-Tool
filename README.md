@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.46** — the host bridge's new `RUNNING` says what the PC is playing right now (Steam games, shortcuts, media players), so a client can check that the PC is free before it streams. Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.47** — on Linux, the phone's mic no longer plays on the PC's speakers and echoes back through the stream (GabeSphere Mic is pinned to its own device). Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
