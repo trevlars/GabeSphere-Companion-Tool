@@ -6,7 +6,7 @@ LASTSESSION, SESSIONDATA, APPSTORES, PLAYTIMES, GAMESTATE, LAUNCHRESULT, LOCKSTA
 INVITE, JOINPIN, INVITEEND, JOINREQ, JOINPENDING, JOINACK, JOINSTATUS, TRUSTED,
 HOSTINFO, COOPSTATE, SLOTSWAP, WANSETUP, VOICE, WANNAPLAY, PLAYREG, PLAYPENDING,
 PLAYCLAIM, PLAYREPLY, PROFILE, INPUTRELAY, COOPKICK, SESSIONEND, SUNSHINEHEALTH,
-SUNSHINERECOVER, ENSUREAPP.
+SUNSHINERECOVER, ENSUREAPP, RUNNING.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from host_tuning.config import load_config
 from host_tuning import app_stores
 from host_tuning import steam_playtime
 from host_tuning import launch_watcher
+from host_tuning import running_games
 from host_tuning import link_speed
 from host_tuning import lock_state
 from host_tuning import session_telemetry
@@ -66,7 +67,7 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
             "INVITE JOINPIN INVITEEND JOINREQ JOINPENDING JOINACK JOINSTATUS TRUSTED "
             "HOSTINFO GETCONTROLLER SETCONTROLLER COOPSTATE SLOTSWAP WANSETUP VOICE "
             "WANNAPLAY PLAYREG PLAYPENDING PLAYCLAIM PLAYREPLY PROFILE "
-            "INPUTRELAY COOPKICK SESSIONEND BUDDYSET SUNSHINEHEALTH SUNSHINERECOVER ENSUREAPP"
+            "INPUTRELAY COOPKICK SESSIONEND BUDDYSET SUNSHINEHEALTH SUNSHINERECOVER ENSUREAPP RUNNING"
                 )
             elif verb == "NETINFO":
                 self._reply(link_speed.netinfo_json(adapter or "", active))
@@ -152,6 +153,10 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
             elif verb == "LAUNCHRESULT":
                 recent = monitor._recent_lines if monitor else []
                 self._reply(launch_watcher.launch_result_json(recent))
+            elif verb == "RUNNING":
+                # What the PC is playing now, from the process table (GAMESTATE only sees launches Sunshine logs the
+                # Windows way): Steam games, non-Steam shortcuts Steam launched, media players.
+                self._reply(running_games.running_json(active))
             elif verb == "LOCKSTATE":
                 self._reply(lock_state.lock_state_json())
             elif verb == "INVITE":
