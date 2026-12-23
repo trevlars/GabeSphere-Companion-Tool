@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.42** — the Windows app has the GabeSphere look: Setup, Library and Activity cards, a Found / Not found state on each path, Preview, and the host bridge status at the top. Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.43** — ending a stream closes only that stream's game, a quick relaunch of the same Steam game is no longer closed, and on Windows one host daemon, one set of firewall rules and a Steam close helper that works. Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

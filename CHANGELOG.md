@@ -4,6 +4,16 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.43] — 2026-12-22
+
+### Fixed
+- **Ending a stream no longer closes a different game.** When GabeSphere said a session had ended, the PC closed whatever Sunshine was running at that moment, so a game started right after another one could be closed instead of the old one. Now only the game that session streamed is closed (matched by its Sunshine app, or by name), and an app that started after Sunshine reported nothing running is left alone.
+- **Relaunching the same Steam game within three minutes works.** After closing a Steam game, a watcher kept closing that game for three minutes in case it started late, so starting it again right away got it closed. The watcher now stops as soon as Sunshine starts the same game again.
+- **Windows: the Steam close helper closes games again.** It stopped at an error ("Cannot overwrite variable PID") before closing anything.
+- **Windows: only one host daemon runs.** The sign-in task and the startup entry each started one, and first setup started two. A second copy now exits at once, Restart and Uninstall stop every copy, and an update leaves exactly one.
+- **Windows: setup adds each firewall rule once.** Every run of setup used to add the rules again; existing duplicates collapse to one.
+- A Sunshine app number is no longer passed to the Steam close helper as a Steam AppID, which could match a different game whose AppID starts with the same digits.
+
 ## [1.5.42] — 2026-12-22
 
 ### Changed

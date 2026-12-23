@@ -1,6 +1,6 @@
 """Single version string for CLI, GUI, and GitHub auto-update."""
 
-__version__ = "1.5.42"
+__version__ = "1.5.43"
 GITHUB_OWNER = "trevlars"
 GITHUB_REPO = "GabeSphere-Companion-Tool"
 GITHUB_RELEASES_API = (
