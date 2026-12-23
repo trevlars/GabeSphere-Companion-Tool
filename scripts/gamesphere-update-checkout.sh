@@ -10,6 +10,10 @@
 # and the edits back. GAMESPHERE_KEEP_LOCAL_EDITS=0 discards the edits instead (the behaviour up
 # to 1.5.43). Untracked files are removed as before (git clean -fd); ignored files (.venv, .env)
 # stay.
+#
+# Nothing is changed until this user can write every file and folder git has to replace. Decky
+# Loader runs as root and takes over the plugin folder the installer links into the checkout, and
+# a stash that saves the edits but then fails halfway through cleaning up loses track of them.
 set -euo pipefail
 
 DIR="${1:?usage: gamesphere-update-checkout.sh <install dir> <ref>}"
@@ -22,23 +26,33 @@ fix_ownership() {
   sudo chown -R "$(id -un):$(id -gn)" "$DIR"
 }
 
-# Run a git command; if it fails, fix ownership once and run it again.
-g_owned() {
-  if ! g "$@" >/dev/null; then
-    fix_ownership
-    g "$@" >/dev/null
+# True when git could not replace something: a file or folder owned by someone else (.venv is
+# ignored by git and left out), or a folder of tracked files this user cannot write.
+needs_ownership_fix() {
+  if [[ -n "$(find "$DIR" -path "$DIR/.venv" -prune -o ! -user "$(id -u)" -print -quit 2>/dev/null)" ]]; then
+    return 0
   fi
+  local d
+  while IFS= read -r d; do
+    [[ -w "$DIR/$d" ]] || return 0
+  done < <(g ls-files | sed -n 's:/[^/]*$::p' | sort -u; echo .)
+  return 1
 }
 
 OLD_HEAD="$(g rev-parse HEAD)"
-STASHED=0
-MOVING=0   # 1 from the moment the tree may differ from OLD_HEAD plus the edits
+STASH_BEFORE="$(g rev-parse -q --verify refs/stash 2>/dev/null || true)"
+MOVING=0   # 1 once the tree may no longer be OLD_HEAD plus the edits
 FINISHED=0
+
+# Our entry is on top of the stash list: pushed, and not popped yet.
+ours_stashed() {
+  [[ "$(g rev-parse -q --verify refs/stash 2>/dev/null || true)" != "$STASH_BEFORE" ]]
+}
 
 restore_old() {
   g reset --hard >/dev/null 2>&1 || true
   g checkout --force "$OLD_HEAD" >/dev/null 2>&1 || true
-  if [[ "$STASHED" == 1 ]] && ! g stash pop >/dev/null 2>&1; then
+  if ours_stashed && ! g stash pop >/dev/null 2>&1; then
     echo "==> Your local edits are saved as stash@{0} in $DIR. Put them back with: git -C \"$DIR\" stash pop" >&2
   fi
 }
@@ -52,18 +66,31 @@ on_exit() {
 }
 trap on_exit EXIT
 
+if needs_ownership_fix; then
+  if ! fix_ownership || needs_ownership_fix; then
+    echo "==> $DIR has files this user cannot replace; the update stopped before changing anything" >&2
+    exit 1
+  fi
+fi
+
 if [[ "${GAMESPHERE_KEEP_LOCAL_EDITS:-1}" != "0" ]] && ! g diff --quiet HEAD --; then
-  g_owned stash push -m "gamesphere-update $(date +%Y-%m-%dT%H:%M:%S) from $OLD_HEAD"
-  STASHED=1
+  if ! g stash push -m "gamesphere-update $(date +%Y-%m-%dT%H:%M:%S) from $OLD_HEAD" >/dev/null; then
+    # Saved but not cleaned up: going back puts the edits in place again. Not saved: git
+    # changed nothing, and resetting now would destroy the edits.
+    if ours_stashed; then
+      MOVING=1
+    fi
+    exit 1
+  fi
   echo "==> Set aside local edits: $(g stash show --name-only 'stash@{0}' | tr '\n' ' ')"
 fi
 MOVING=1
 
-g_owned reset --hard
-g_owned clean -fd
+g reset --hard >/dev/null
+g clean -fd >/dev/null
 g checkout --force "$REF" >/dev/null 2>&1
 
-if [[ "$STASHED" == 1 ]]; then
+if ours_stashed; then
   if g stash pop >/dev/null 2>&1; then
     echo "==> Kept local edits on $REF"
   else

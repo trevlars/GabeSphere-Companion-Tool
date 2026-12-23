@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
@@ -107,6 +108,22 @@ def coopstate_fields() -> Dict[str, Any]:
     }
 
 
+def _stop_watch_process(proc: "subprocess.Popen[str]") -> None:
+    """End the dbus-monitor child when the daemon exits."""
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    except OSError:
+        pass
+
+
 def _linux_logind_watch() -> None:
     try:
         proc = subprocess.Popen(
@@ -124,6 +141,9 @@ def _linux_logind_watch() -> None:
     except OSError:
         _log.debug("power_state: dbus-monitor unavailable")
         return
+    # The systemd unit uses KillMode=process, so stopping the daemon leaves its
+    # children running: every restart left one more dbus-monitor behind.
+    atexit.register(_stop_watch_process, proc)
     if not proc.stdout:
         return
     for line in proc.stdout:

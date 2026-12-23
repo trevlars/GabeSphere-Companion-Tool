@@ -37,6 +37,8 @@ class UpdateCheckoutKeepsEditsTest(unittest.TestCase):
         (src / "audio.sh").write_text("echo tap\n")
         (src / "rules.py").write_text("A = 1\nB = 2\nC = 3\nD = 4\nE = 5\n")
         (src / "version.txt").write_text("1\n")
+        (src / "plugin").mkdir()
+        (src / "plugin" / "conf.json").write_text("{}\n")
         self.git(src, "add", "-A")
         self.git(src, "commit", "-qm", "v1")
         self.git(src, "tag", "v1")
@@ -49,6 +51,7 @@ class UpdateCheckoutKeepsEditsTest(unittest.TestCase):
         self.git(self.dir, "checkout", "-q", "--detach", "v1")
 
     def tearDown(self):
+        subprocess.run(["chmod", "-R", "u+w", str(self.tmp)], check=False)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def git(self, cwd, *args):
@@ -124,6 +127,47 @@ class UpdateCheckoutKeepsEditsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.head_tag(), "v2")
         self.assertEqual(self.git(self.dir, "status", "--porcelain"), "")
+
+    def _decky_like(self, sudo_ok):
+        """Decky Loader (root) takes over the plugin folder and marks its files executable."""
+        (self.dir / "audio.sh").write_text("echo virtual sink\n")
+        (self.dir / "plugin" / "conf.json").chmod(0o755)
+        (self.dir / "plugin").chmod(0o555)
+        fake = self.tmp / "fakebin"
+        fake.mkdir()
+        sudo = fake / "sudo"
+        sudo.write_text(
+            "#!/usr/bin/env bash\n"
+            'echo "sudo $*" >> "$FAKE_SUDO_LOG"\n'
+            '[[ "$FAKE_SUDO_OK" == 1 ]] || exit 1\n'
+            '# chown gives this user the folder back; here that means making it writable\n'
+            'chmod -R u+w "${@: -1}"\n'
+        )
+        sudo.chmod(0o755)
+        self.sudo_log = self.tmp / "sudo.log"
+        self.sudo_log.write_text("")
+        return self.update(PATH=f"{fake}:{os.environ['PATH']}", FAKE_SUDO_OK="1" if sudo_ok else "0",
+                           FAKE_SUDO_LOG=str(self.sudo_log))
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anything")
+    def test_folder_it_cannot_write_is_fixed_before_anything_changes(self):
+        r = self._decky_like(sudo_ok=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("chown -R", self.sudo_log.read_text())
+        self.assertEqual(self.head_tag(), "v2")
+        self.assertEqual((self.dir / "audio.sh").read_text(), "echo virtual sink\n")
+        self.assertEqual((self.dir / "version.txt").read_text(), "2\n")
+        self.assertEqual(self.git(self.dir, "stash", "list"), "")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anything")
+    def test_without_sudo_nothing_is_touched(self):
+        r = self._decky_like(sudo_ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("stopped before changing anything", r.stderr)
+        self.assertEqual(self.head_tag(), "v1")
+        self.assertEqual((self.dir / "audio.sh").read_text(), "echo virtual sink\n")
+        self.assertTrue(os.access(self.dir / "plugin" / "conf.json", os.X_OK))
+        self.assertEqual(self.git(self.dir, "stash", "list"), "")
 
     def test_untracked_leftovers_go_ignored_files_stay(self):
         (self.dir / "leftover.txt").write_text("x\n")

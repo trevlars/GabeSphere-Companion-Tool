@@ -280,10 +280,19 @@ gs_enable_host_bridge() {
   fi
   gs_prepare_user_systemd
   systemctl --user daemon-reload || true
+  local was_running=0
+  if systemctl --user is-active --quiet gamesphere-host-bridge.service 2>/dev/null; then
+    was_running=1
+  fi
   if systemctl --user enable --now gamesphere-host-bridge.service; then
     echo "==> Enabled gamesphere-host-bridge.service (Companion host daemon; opt out: GAMESPHERE_ENABLE_HOST_BRIDGE=0)"
     echo "    Restarting the bridge never restarts Sunshine. Linger keeps it up after reboot / Game Mode."
     gs_install_linux_host_stack "$install_dir"
+    # enable --now leaves a daemon that was already running on the code it
+    # started with, so an update only took effect at the next reboot.
+    if [[ "$was_running" == 1 ]]; then
+      gs_refresh_host_bridge 0
+    fi
     return 0
   fi
   echo "==> Could not enable gamesphere-host-bridge.service from this session."
@@ -300,4 +309,77 @@ gs_restart_host_bridge_only() {
   if systemctl --user restart gamesphere-host-bridge.service 2>/dev/null; then
     echo "==> Restarted gamesphere-host-bridge.service (Sunshine untouched)"
   fi
+}
+
+# True while a stream is, or may be, running: Sunshine (or Apollo) reports an
+# app running, or the host daemon's session flag is there and under six hours
+# old (a daemon stopped mid-stream can leave one behind).
+gs_stream_active() {
+  local port="${GAMESPHERE_SUNSHINE_HTTP_PORT:-47989}" info
+  local re='<currentgame>[[:space:]]*([0-9]+)[[:space:]]*</currentgame>'
+  if command -v curl >/dev/null 2>&1; then
+    info="$(curl -fsS -m 2 "http://127.0.0.1:${port}/serverinfo" 2>/dev/null || true)"
+    if [[ "$info" =~ $re ]] && [[ "${BASH_REMATCH[1]}" != "0" ]]; then
+      return 0
+    fi
+  fi
+  local dir="${GAMESPHERE_STREAM_FLAG_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}}" name
+  for name in gamesphere-stream-active sunshine-stream-active; do
+    if [[ -n "$(find "$dir" -maxdepth 1 -name "$name" -mmin -360 2>/dev/null)" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Put a running host daemon on the code that was just installed. It restarts
+# now, or, while a stream is running, a transient systemd timer runs
+# scripts/gamesphere-host-bridge-refresh.sh every 10 minutes and restarts it
+# once the stream has ended. After a day of waiting it restarts anyway.
+# Never touches Sunshine.
+#   gs_refresh_host_bridge [check number] [retry]
+gs_refresh_host_bridge() {
+  local check="${1:-0}" mode="${2:-}"
+  local max="${GAMESPHERE_BRIDGE_RESTART_MAX_CHECKS:-144}"
+  command -v systemctl >/dev/null 2>&1 || return 0
+  systemctl --user is-active --quiet gamesphere-host-bridge.service 2>/dev/null || return 0
+  if (( check < max )) && gs_stream_active; then
+    gs_schedule_host_bridge_refresh "$((check + 1))" "$mode"
+    return 0
+  fi
+  if systemctl --user restart gamesphere-host-bridge.service; then
+    echo "==> Restarted gamesphere-host-bridge.service on the new version (Sunshine untouched)"
+  else
+    echo "==> Could not restart gamesphere-host-bridge.service; it runs the new version after the next reboot" >&2
+  fi
+  return 0
+}
+
+gs_schedule_host_bridge_refresh() {
+  local check="$1" mode="${2:-}"
+  local install_dir="${GAMESPHERE_IMPORT_DIR:-$HOME/.local/share/gamesphere-import-tool}"
+  local script="$install_dir/scripts/gamesphere-host-bridge-refresh.sh"
+  local every="${GAMESPHERE_BRIDGE_RESTART_EVERY:-10min}"
+  local bash_bin
+  bash_bin="$(command -v bash || echo /bin/bash)"
+  # One chain of checks at a time. A check that re-arms itself skips this: its
+  # own timer may still be listed while it runs.
+  if [[ "$mode" != "retry" ]] \
+    && systemctl --user list-timers --all --no-legend 'gamesphere-host-bridge-refresh-*' 2>/dev/null | grep -q .; then
+    echo "==> A stream is running; a host daemon restart is already waiting for it to end"
+    return 0
+  fi
+  if [[ -f "$script" ]] && command -v systemd-run >/dev/null 2>&1 \
+    && systemd-run --user --quiet --collect \
+      --unit="gamesphere-host-bridge-refresh-$(date +%s)-${check}" \
+      --on-active="$every" \
+      --setenv=GAMESPHERE_IMPORT_DIR="$install_dir" \
+      "$bash_bin" "$script" "$check" >/dev/null 2>&1; then
+    if [[ "$mode" != "retry" ]]; then
+      echo "==> A stream is running; the host daemon restarts on the new version once it ends (checked every $every)"
+    fi
+    return 0
+  fi
+  echo "==> A stream is running; the host daemon runs the new version after the next reboot" >&2
+  return 0
 }
