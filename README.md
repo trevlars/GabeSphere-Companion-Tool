@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.44** — a Linux git install keeps its own edits when it updates, and an update they no longer fit stops and leaves the install as it was. Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.45** — a Linux update now restarts the host daemon on the new version (after a running stream ends), and the update keeps your edits on a PC with Decky Loader. Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

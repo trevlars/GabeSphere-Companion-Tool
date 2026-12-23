@@ -202,7 +202,7 @@ Import GUI ≠ host daemon. Closing the wizard or a one-shot import must not dro
 
 | OS | How it stays alive |
 |----|--------------------|
-| **Linux** (SteamOS / desktop / Game Mode) | systemd **user** unit `gamesphere-host-bridge.service` (`Restart=always`, journal). Linger so it starts in Game Mode / after reboot without a terminal. Flatpak: host unit runs `flatpak run … --host-bridge` (`--share=network` + background portal talk-names so UPnP + UDP 48020 work). |
+| **Linux** (SteamOS / desktop / Game Mode) | systemd **user** unit `gamesphere-host-bridge.service` (`Restart=always`, journal). Linger so it starts in Game Mode / after reboot without a terminal. An update restarts it on the new code once no stream is running. Flatpak: host unit runs `flatpak run … --host-bridge` (`--share=network` + background portal talk-names so UPnP + UDP 48020 work). |
 | **Windows** | Not a Windows Service (elevation + session isolation). **Task Scheduler** logon task `GameSphereHostBridge` (hidden, restart on failure) + HKCU Run fallback + hidden tray. Same `GabeSphereCompanionTool.exe --host-daemon`. |
 | **macOS** | CLI-only; `--host-daemon-install` writes LaunchAgent `io.github.trevlars.gamesphere-host-bridge` (`KeepAlive`). No `.app` is shipped. |
 

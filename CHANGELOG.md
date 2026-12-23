@@ -4,6 +4,14 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.45] — 2026-12-22
+
+### Fixed
+- **A Linux update now reaches the host daemon.** An update installed the new code but left the running daemon on the old code until the PC restarted, so daemon fixes such as 1.5.43's game-closing ones waited for a reboot. The daemon now restarts after an update. If a stream is running it waits, checks again every 10 minutes and restarts once the stream has ended; after a day it restarts anyway. Sunshine is never restarted.
+- **The 1.5.44 update could lose track of your edits on a PC with Decky Loader.** Decky runs as root and takes over the plugin folder the installer links into the install, so the update could not replace some files. It saved your edits, failed partway through, saved only the rest on its second try, and still reported that it kept them. The missing edits are in `git stash list` in the install folder (an entry named `gamesphere-update … from …`); `git stash pop` puts them back. The update now checks that it can replace every file before it changes anything. If it cannot (no password-free `sudo` to take the folder back), it stops with nothing touched.
+- The update check no longer restarts the host daemon when it found nothing to install (installs with `GAMESPHERE_UPDATE_ALL=1`).
+- Restarting the host daemon no longer leaves a `dbus-monitor` process running.
+
 ## [1.5.44] — 2026-12-22
 
 ### Changed
