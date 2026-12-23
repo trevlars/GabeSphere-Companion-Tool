@@ -4,6 +4,11 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.46] — 2026-12-22
+
+### Added
+- **Bridge `RUNNING`: what the PC is playing right now.** A client can check whether the PC is in use before it starts a stream. It lists the Steam games and non-Steam shortcuts Steam is running, read from the process table (Steam's reaper on Linux, `RunningAppID` on Windows), each with its app id and name. It also lists media players playing on the PC (mpv, VLC, Kodi, Jellyfin Media Player, Celluloid) and says whether a stream is active. `GAMESTATE` could not do this on Linux: it follows Sunshine's Windows-style launch line, so a game started from Steam itself, or by Sunshine on Linux, left it saying "idle". GabeSphere Kids on the Switch 2 uses `RUNNING` so a child's game doesn't start over one someone is playing on the TV, or over a film. `GAMESTATE` and `LAUNCHRESULT` are unchanged.
+
 ## [1.5.45] — 2026-12-22
 
 ### Fixed
