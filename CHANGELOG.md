@@ -4,6 +4,8 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+## [1.5.48] — 2026-12-30
+
 ### Security
 - **Only the PC's owner can hand out access to it.** Until now anyone who could reach the Companion's port (TCP 47998) could send it commands, and that port is reachable from the internet whenever the router forwards it or the Companion maps it by UPnP for a stream. With the Sunshine web login saved (which guest invites need), two of those commands paired any Moonlight client with Sunshine: `INVITE` handed out a token and `JOINPIN` typed the caller's PIN into Sunshine. A paired client can open the Desktop app and control the PC. Now:
   - `INVITE`, `JOINACK`, `JOINPENDING`, `TRUSTED`, `WANNAPLAY`, `COOPKICK`, `SLOTSWAP`, `BUDDYSET` and `WANSETUP` are accepted only from the PC itself or when signed by one of the owner's devices: a client Sunshine has paired that the Companion did not pair as a guest, signing with the key of its Moonlight certificate. `CAPS` lists `SIG1` so GabeSphere knows to sign. GabeSphere 1.1 signs; older versions get `owner_required` for these commands (none of them is used by the App Store versions so far).
@@ -12,6 +14,9 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
   - Guests are paired under the name "GabeSphere guest …", recorded, and unpaired when the host's stream ends: at `INVITEEND`, two minutes after the session stops (a host app that crashed never sends `INVITEEND`), at a sweep every minute and when the daemon starts. A guest never counts as an owner device. A guest can no longer mark itself trusted.
   - `PLAYREG` (Wanna-play) is accepted from the home network or signed. Wanna-play pre-authorisation needs the pinged friend's signature, not just their device id.
 - Still open, for a later release: the voice mixer (UDP) and the buddy input relay accept any sender while they run, and some commands that are a nuisance rather than a way in (`SESSIONEND`, `SUNSHINERECOVER`) still work for anyone who reaches the port.
+
+### Fixed
+- **Linux: quitting a game no longer restarts Game Mode.** With Steam's SteamRT3 client, Steam's own launcher processes (`steam-runtime-launch-client`, `steam-runtime-supervisor`, and Decky's `~/.dlo/run` wrapper) carry the game's app id and run in the Steam client's cgroup. The close helper killed them along with the game, which broke Steam's launcher pipe: Steam exited and Game Mode restarted on every quit through GabeSphere or a Sunshine undo command. The helper now kills only the processes in the game's own systemd scope (`app-steam-app<id>-<pid>.scope`); Steam and gamescope keep running.
 
 
 ## [1.5.47] — 2026-12-23

@@ -192,7 +192,7 @@ More: [User guide → Troubleshooting](docs/USER-GUIDE.md#troubleshooting)
 
 ## What's new
 
-Latest: **v1.5.47** — on Linux, the phone's mic no longer plays on the PC's speakers and echoes back through the stream (GabeSphere Mic is pinned to its own device). Full history: [CHANGELOG.md](CHANGELOG.md).
+Latest: **v1.5.48** — security fix: only the PC's owner can hand out access through the host bridge (invites, accepting guests), guests are accepted before they are paired and removed when the stream ends; on Linux, quitting a game no longer restarts Game Mode. Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
