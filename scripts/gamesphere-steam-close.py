@@ -619,6 +619,38 @@ def win_processes() -> list[tuple[int, int, str, str, str]]:
     return rows
 
 
+STEAM_SCOPE_RE = re.compile(r"app-steam-app(\d+)-\d+\.scope")
+
+
+def cgroup_of(pid: int) -> str:
+    try:
+        first = read_text(Path("/proc/%d/cgroup" % pid)).strip().splitlines()[0]
+        return first.rsplit(":", 1)[-1]
+    except Exception:
+        return ""
+
+
+def only_game_scope(targets: set[int], ids: set[str]) -> set[int]:
+    """Bazzite fix 2026-12-30. With the SteamRT3 Steam client, Steam's own
+    steam-runtime-launch-client and steam-runtime-supervisor (and Decky's ~/.dlo/run
+    launch-options wrapper) carry the game's AppId but run in the Steam client's cgroup
+    (gamescope-session-plus@...). Killing them broke Steam's launcher pipe, Steam exited
+    and Game Mode restarted on every close. Steam runs the real game tree in its own systemd
+    scope (app-steam-app<id>-<pid>.scope), so kill only inside that scope. If no target is
+    in such a scope, still never kill anything in the Steam client's session cgroup."""
+    scoped = set()
+    for pid in targets:
+        m = STEAM_SCOPE_RE.search(cgroup_of(pid))
+        if m and m.group(1) in ids:
+            scoped.add(pid)
+    if scoped:
+        return scoped
+    return {
+        p for p in targets
+        if "gamescope-session" not in cgroup_of(p) and not comm_of(p).startswith("steam-runtime")
+    }
+
+
 def collect_targets(
     ids: set[str], needles: list[str], exes: list[str]
 ) -> tuple[list[int], set[int], int]:
@@ -679,6 +711,9 @@ def collect_targets(
             if is_protected(cmd, exe, name):
                 continue
             targets.add(pid)
+
+    if IS_LINUX and targets:
+        targets = only_game_scope(targets, ids)
 
     def sort_key(pid: int) -> tuple[int, int]:
         cmd = cmdline_of(pid)
