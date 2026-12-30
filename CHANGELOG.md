@@ -4,6 +4,16 @@ All notable changes to GabeSphere Companion Tool (formerly Import Tool) are docu
 
 ## [Unreleased]
 
+### Security
+- **Only the PC's owner can hand out access to it.** Until now anyone who could reach the Companion's port (TCP 47998) could send it commands, and that port is reachable from the internet whenever the router forwards it or the Companion maps it by UPnP for a stream. With the Sunshine web login saved (which guest invites need), two of those commands paired any Moonlight client with Sunshine: `INVITE` handed out a token and `JOINPIN` typed the caller's PIN into Sunshine. A paired client can open the Desktop app and control the PC. Now:
+  - `INVITE`, `JOINACK`, `JOINPENDING`, `TRUSTED`, `WANNAPLAY`, `COOPKICK`, `SLOTSWAP`, `BUDDYSET` and `WANSETUP` are accepted only from the PC itself or when signed by one of the owner's devices: a client Sunshine has paired that the Companion did not pair as a guest, signing with the key of its Moonlight certificate. `CAPS` lists `SIG1` so GabeSphere knows to sign. GabeSphere 1.1 signs; older versions get `owner_required` for these commands (none of them is used by the App Store versions so far).
+  - An invite token no longer pairs anything and is never accepted automatically. The guest asks (`JOINREQ` with the token), the host accepts on their device, and only then may that guest send one `JOINPIN`, from the same address, within two minutes.
+  - Invites are home-only unless the host asks for `"scope": "remote"`: a home-only invite refuses guests that are not on the PC's own network (a private address arriving on one of the PC's own interfaces, not a tunnel). Home-only invites no longer map router ports or include the PC's internet address.
+  - Guests are paired under the name "GabeSphere guest …", recorded, and unpaired when the host's stream ends: at `INVITEEND`, two minutes after the session stops (a host app that crashed never sends `INVITEEND`), at a sweep every minute and when the daemon starts. A guest never counts as an owner device. A guest can no longer mark itself trusted.
+  - `PLAYREG` (Wanna-play) is accepted from the home network or signed. Wanna-play pre-authorisation needs the pinged friend's signature, not just their device id.
+- Still open, for a later release: the voice mixer (UDP) and the buddy input relay accept any sender while they run, and some commands that are a nuisance rather than a way in (`SESSIONEND`, `SUNSHINERECOVER`) still work for anyone who reaches the port.
+
+
 ## [1.5.47] — 2026-12-23
 
 ### Fixed

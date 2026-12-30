@@ -18,6 +18,7 @@ import socket
 import socketserver
 import subprocess
 import threading
+import time
 from typing import Any, Callable, Dict, Optional
 
 from host_tuning.config import load_config
@@ -31,8 +32,49 @@ from host_tuning import session_telemetry
 from host_tuning import tailscale
 from host_tuning import invite as guest_invite
 from host_tuning import join_request
+from host_tuning import guest_access
+from host_tuning import owner_auth
 from host_tuning import couch_coop
 from host_tuning import controller_policy
+
+
+# Verbs that hand out or manage access to this PC. Only the owner may send them: the PC
+# itself (loopback) or a Sunshine-paired, non-guest device signing with SIG1 (owner_auth).
+OWNER_VERBS = frozenset(
+    {
+        "INVITE",
+        "WANNAPLAY",
+        "TRUSTED",
+        "JOINACK",
+        "JOINPENDING",
+        "COOPKICK",
+        "SLOTSWAP",
+        "BUDDYSET",
+        "WANSETUP",
+    }
+)
+# Registering a phone for Wanna-play pushes: from the home network, or signed.
+HOME_OR_SIGNED_VERBS = frozenset({"PLAYREG"})
+
+# Older GabeSphere builds poll JOINPENDING unsigned every 2 s; one warning per sender, verb and
+# reason every 10 minutes is enough, the rest go to debug.
+_REFUSAL_LOG_SECONDS = 600.0
+_refusal_logged: Dict[tuple, float] = {}
+_refusal_lock = threading.Lock()
+
+
+def _log_refusal(verb: str, peer: str, reason: str, who: str = "") -> None:
+    key = (peer, verb, reason)
+    now = time.monotonic()
+    with _refusal_lock:
+        loud = now - _refusal_logged.get(key, -_REFUSAL_LOG_SECONDS) >= _REFUSAL_LOG_SECONDS
+        if loud:
+            _refusal_logged[key] = now
+            if len(_refusal_logged) > 512:
+                for stale in sorted(_refusal_logged, key=_refusal_logged.get)[:256]:
+                    del _refusal_logged[stale]
+    log = logging.warning if loud else logging.debug
+    log("bridge %s refused from %s%s: %s", verb, peer, f" ({who})" if who else "", reason)
 
 
 class _BridgeHandler(socketserver.StreamRequestHandler):
@@ -53,6 +95,25 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
                     self._reply("ERR_UNAUTHORIZED")
                     return
 
+            peer = str(self.client_address[0]) if self.client_address else ""
+            try:
+                local = str(self.request.getsockname()[0])
+            except (OSError, IndexError):
+                local = ""
+            auth, arg = owner_auth.authenticate(verb, arg, peer, local)
+            if auth.error:
+                _log_refusal(verb, peer, auth.error)
+                self._reply(json.dumps({"ok": False, "error": auth.error}))
+                return
+            if verb in OWNER_VERBS and not auth.owner:
+                _log_refusal(verb, peer, "owner signature required", auth.describe())
+                self._reply(json.dumps({"ok": False, "error": "owner_required"}))
+                return
+            if verb in HOME_OR_SIGNED_VERBS and not (auth.home or auth.signed):
+                _log_refusal(verb, peer, "home network or signature required")
+                self._reply(json.dumps({"ok": False, "error": "home_network_required"}))
+                return
+
             monitor = getattr(self.server, "session_monitor", None)
             app_stores_provider = getattr(self.server, "app_stores_provider", None)
             playtimes_provider = getattr(self.server, "playtimes_provider", None)
@@ -67,7 +128,10 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
             "INVITE JOINPIN INVITEEND JOINREQ JOINPENDING JOINACK JOINSTATUS TRUSTED "
             "HOSTINFO GETCONTROLLER SETCONTROLLER COOPSTATE SLOTSWAP WANSETUP VOICE "
             "WANNAPLAY PLAYREG PLAYPENDING PLAYCLAIM PLAYREPLY PROFILE "
-            "INPUTRELAY COOPKICK SESSIONEND BUDDYSET SUNSHINEHEALTH SUNSHINERECOVER ENSUREAPP RUNNING"
+            "INPUTRELAY COOPKICK SESSIONEND BUDDYSET SUNSHINEHEALTH SUNSHINERECOVER ENSUREAPP RUNNING "
+            # Capability, not a verb: owner commands must be signed (owner_auth). Apps sign only
+            # for Companions that list it; an older one would read a signed line as bad JSON.
+            "SIG1"
                 )
             elif verb == "NETINFO":
                 self._reply(link_speed.netinfo_json(adapter or "", active))
@@ -164,7 +228,7 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
                     payload = json.loads(arg or "{}") if arg else {}
                     if not isinstance(payload, dict):
                         payload = {}
-                    result = guest_invite.mint(payload)
+                    result = guest_invite.mint(payload, auth)
                     logging.info("INVITE ok=%s lan=%s", result.get("ok"), result.get("lanHost"))
                     self._reply(json.dumps(result))
                 except json.JSONDecodeError:
@@ -174,11 +238,7 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
                     payload = json.loads(arg or "{}") if arg else {}
                     if not isinstance(payload, dict):
                         payload = {}
-                    if not payload.get("address"):
-                        peer = getattr(self, "client_address", None)
-                        if peer:
-                            payload["address"] = peer[0]
-                    result = guest_invite.submit_pin(payload)
+                    result = guest_invite.submit_pin(payload, auth)
                     logging.info("JOINPIN ok=%s error=%s", result.get("ok"), result.get("error"))
                     self._reply(json.dumps(result))
                 except json.JSONDecodeError:
@@ -212,7 +272,7 @@ class _BridgeHandler(socketserver.StreamRequestHandler):
                     payload = json.loads(arg or "{}") if arg else {}
                     if not isinstance(payload, dict):
                         payload = {}
-                    self._reply(json.dumps(join_request.create(payload)))
+                    self._reply(json.dumps(join_request.create(payload, auth)))
                 except json.JSONDecodeError:
                     self._reply(json.dumps({"ok": False, "error": "bad_json"}))
             elif verb == "JOINPENDING":
@@ -441,6 +501,7 @@ class GameSphereBridge:
             couch_coop.clear_stream_active()
 
         def _on_start(_e):
+            guest_invite.on_session_start()
             couch_coop.mark_stream_active()
             couch_coop.arm_late_join()
             couch_coop.apply("session_start")
@@ -475,9 +536,22 @@ class GameSphereBridge:
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         logging.info("GabeSphere host bridge listening on TCP %s", port)
+        owners = owner_auth.owner_device_count()
+        logging.info(
+            "Bridge owner commands: loopback or a signature from one of %d paired owner device(s)", owners
+        )
+        if not owners:
+            logging.warning(
+                "No paired owner devices readable from Sunshine's state file: invites and other owner "
+                "commands only work from this PC until a paired device can be read."
+            )
 
         def _background_init() -> None:
             self.monitor.start()
+            try:
+                guest_access.start(lambda: bool(getattr(self.monitor, "session_active", False)))
+            except Exception:
+                logging.exception("guest access sweeper start failed")
             try:
                 from host_tuning import power_state
 

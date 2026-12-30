@@ -1,4 +1,4 @@
-"""JOINREQ during an active stream requires session or preauth."""
+"""JOINREQ without an invite token or a signature is refused, streaming or not."""
 
 from __future__ import annotations
 
@@ -40,9 +40,12 @@ class JoinRequestNoSessionTests(unittest.TestCase):
         self.jr = join_request
 
     def test_rejects_without_session_while_streaming(self):
-        out = self.jr.create({"friendName": "iPad", "uuid": "guest-1", "appId": "9"})
+        from host_tuning.owner_auth import AuthContext
+
+        anonymous = AuthContext(peer="10.0.4.20", local="10.0.5.42", home=True)
+        out = self.jr.create({"friendName": "iPad", "uuid": "guest-1", "appId": "9"}, anonymous)
         self.assertFalse(out.get("ok"))
-        self.assertEqual(out.get("error"), "no_session")
+        self.assertEqual(out.get("error"), "token_required")
 
 
 if __name__ == "__main__":

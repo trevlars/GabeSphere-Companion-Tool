@@ -37,7 +37,7 @@ Carrier-grade NAT (no public IPv4) cannot be published with UPnP or manual forwa
 
 TCP and UDP **47998** are both required (JOINPIN is TCP; video is UDP). They do not conflict.
 
-The installer also tries to allow this list on **firewalld / ufw** (Linux) or Windows Firewall. Mappings refresh while a stream is up and drop about two minutes after the last client, or when the invite TTL ends. HTTPS pairing, client certs, and PIN are unchanged. Invite tokens are short-lived and unguessable. Wanna-play pre-auth is only for P1-pinged TRUSTED UUIDs this session.
+The installer also tries to allow this list on **firewalld / ufw** (Linux) or Windows Firewall. Mappings refresh while a stream is up and drop about two minutes after the last client, or when the invite TTL ends. HTTPS pairing, client certs, and PIN are unchanged. Invite tokens are short-lived and unguessable, and a token alone pairs nothing: the guest's `JOINREQ` waits for the host's Accept, and only then does that guest get one `JOINPIN`. Owner commands on TCP 47998 (`INVITE`, `JOINACK`, `JOINPENDING`, `TRUSTED`, `WANNAPLAY`, …) need the owner's signature (see `host_tuning/owner_auth.py`). Wanna-play pre-auth needs the pinged friend's signature.
 
 ## Sunshine
 
@@ -55,7 +55,8 @@ gamesphere://join?token=…&host=192.168.1.50&lan=192.168.1.50&wan=203.0.113.9&h
 
 - Same house: LAN `serverinfo` succeeds → private IP (no hairpin).
 - Off-site / cellular: LAN probe fails quickly, then `wan=`.
-- JOINPIN still hits Companion TCP **47998** on whichever address connected.
+- JOINPIN still hits Companion TCP **47998** on whichever address connected, after the host accepted that guest's JOINREQ.
+- A home-only invite (the default; `"scope": "remote"` makes one usable over the internet) has no `wan=`, maps no router ports, and the Companion refuses guests that are not on the PC's own network.
 
 `HOSTINFO` / `COOPSTATE` / `WANSETUP` include `wanReady` + `wanStatus` (one sentence) for the overlay.
 

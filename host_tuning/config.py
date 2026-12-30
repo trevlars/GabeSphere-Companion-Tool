@@ -10,6 +10,11 @@ from typing import Any, Dict, List, Optional
 
 
 def config_dir() -> str:
+    override = os.environ.get("GAMESPHERE_CONFIG_DIR", "").strip()
+    if override:
+        # Tests and side-by-side test daemons; never set for the installed Companion.
+        os.makedirs(override, exist_ok=True)
+        return override
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         path = os.path.join(base, "GameSphere")

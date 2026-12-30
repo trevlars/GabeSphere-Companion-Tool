@@ -1,4 +1,4 @@
-"""Invite-link JOINREQ auto-accept (fresh token within TTL)."""
+"""Invite-link JOINREQ: a fresh token lets a guest ask; the host must still accept."""
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ from unittest import mock
 
 from host_tuning import invite as guest_invite
 from host_tuning import join_request
+from host_tuning.owner_auth import AuthContext
+
+HOME_GUEST = AuthContext(peer="10.0.4.20", local="10.0.5.42", home=True)
+INTERNET_GUEST = AuthContext(peer="198.51.100.7", local="10.0.5.42", home=False)
 
 
 class InviteJoinTests(unittest.TestCase):
@@ -69,30 +73,46 @@ class InviteJoinTests(unittest.TestCase):
         lan.start()
         self.addCleanup(lan.stop)
 
-    def test_active_invite_token_auto_joinacks(self):
+    def test_invite_token_waits_for_the_hosts_accept(self):
         minted = guest_invite.mint({"appId": "9", "appName": "Celeste", "hostId": "host1"})
         token = minted["token"]
         self.assertTrue(guest_invite.is_active_invite_token(token))
+        self.assertEqual(minted["scope"], "lan")
 
-        auto = join_request.create(
+        req = join_request.create(
             {
                 "friendName": "Guest iPad",
                 "uuid": "guest-uuid",
                 "sessionId": token,
                 "appId": "9",
                 "appName": "Celeste",
-            }
+            },
+            HOME_GUEST,
         )
-        self.assertTrue(auto.get("ok"), auto)
-        self.assertTrue(auto.get("preauth"))
-        self.assertEqual(auto.get("status"), "accepted")
-        # First guest of the session takes the first free seat.
-        self.assertEqual(auto.get("playerSlot"), 1)
-        pending = join_request.pending()
-        ids = [r.get("reqId") for r in pending.get("requests") or []]
-        self.assertNotIn(auto["reqId"], ids)
+        self.assertTrue(req.get("ok"), req)
+        self.assertFalse(req.get("preauth"))
+        self.assertNotEqual(req.get("status"), "accepted")
+        self.assertIn(req["reqId"], [r.get("reqId") for r in join_request.pending().get("requests") or []])
+        self.assertEqual(join_request.take_pin_grant(req["reqId"], HOME_GUEST).get("error"), "not_accepted")
+        self.assertEqual(join_request.status({"reqId": req["reqId"]}), {"ok": True, "reqId": req["reqId"], "status": "pending"})
 
-    def test_expired_invite_token_stays_pending(self):
+        accepted = join_request.ack({"reqId": req["reqId"], "accept": True})
+        self.assertEqual(accepted.get("status"), "accepted")
+        # First guest of the session takes the first free seat.
+        self.assertEqual(accepted.get("playerSlot"), 1)
+        # Home-only invite: the guest is never told the PC's internet address.
+        self.assertEqual(accepted.get("wanHost"), "")
+        self.assertEqual(join_request.status({"reqId": req["reqId"]}).get("wanHost"), "")
+
+        grant = join_request.take_pin_grant(req["reqId"], HOME_GUEST)
+        self.assertTrue(grant.get("ok"), grant)
+        self.assertEqual(join_request.take_pin_grant(req["reqId"], HOME_GUEST).get("error"), "pin_already_used")
+        join_request.release_pin_grant(req["reqId"])
+        other_device = AuthContext(peer="10.0.4.99", local="10.0.5.42", home=True)
+        self.assertEqual(join_request.take_pin_grant(req["reqId"], other_device).get("error"), "peer_mismatch")
+        self.assertTrue(join_request.take_pin_grant(req["reqId"], HOME_GUEST).get("ok"))
+
+    def test_expired_invite_token_is_refused(self):
         minted = guest_invite.mint({"appId": "9", "appName": "Celeste"})
         token = minted["token"]
         data = guest_invite._load()
@@ -100,19 +120,79 @@ class InviteJoinTests(unittest.TestCase):
         guest_invite._save(data)
         self.assertFalse(guest_invite.is_active_invite_token(token))
 
-        pending = join_request.create(
-            {
-                "friendName": "Guest",
-                "uuid": "guest-uuid",
-                "sessionId": token,
-                "appId": "9",
-            }
+        refused = join_request.create(
+            {"friendName": "Guest", "uuid": "guest-uuid", "sessionId": token, "appId": "9"},
+            HOME_GUEST,
         )
-        self.assertTrue(pending.get("ok"))
-        self.assertFalse(pending.get("preauth"))
-        self.assertNotEqual(pending.get("status"), "accepted")
-        open_reqs = join_request.pending()
-        self.assertIn(pending["reqId"], [r.get("reqId") for r in open_reqs.get("requests") or []])
+        self.assertEqual(refused.get("error"), "invite_not_found")
+
+    def test_home_only_invite_refuses_internet_guests(self):
+        token = guest_invite.mint({"appId": "9"})["token"]
+        refused = join_request.create({"friendName": "Mallory", "token": token}, INTERNET_GUEST)
+        self.assertEqual(refused.get("error"), "home_network_required")
+
+    def test_remote_invite_lets_internet_guests_ask(self):
+        minted = guest_invite.mint({"appId": "9", "scope": "remote"})
+        self.assertIn("wan=203.0.113.9", minted["joinURL"])
+        req = join_request.create({"friendName": "Sam", "token": minted["token"]}, INTERNET_GUEST)
+        self.assertTrue(req.get("ok"), req)
+        accepted = join_request.ack({"reqId": req["reqId"], "accept": True})
+        self.assertEqual(accepted.get("wanHost"), "203.0.113.9")
+        self.assertTrue(join_request.take_pin_grant(req["reqId"], INTERNET_GUEST).get("ok"))
+
+    def test_anonymous_request_without_token_is_refused(self):
+        refused = join_request.create({"friendName": "x", "uuid": "someone"}, HOME_GUEST)
+        self.assertEqual(refused.get("error"), "token_required")
+
+    def test_too_many_open_requests_per_token(self):
+        token = guest_invite.mint({"appId": "9"})["token"]
+        for i in range(join_request.MAX_PENDING_PER_TOKEN):
+            ctx = AuthContext(peer=f"10.0.4.{30 + i}", local="10.0.5.42", home=True)
+            self.assertTrue(join_request.create({"friendName": f"g{i}", "uuid": f"u{i}", "token": token}, ctx).get("ok"))
+        ctx = AuthContext(peer="10.0.4.99", local="10.0.5.42", home=True)
+        self.assertEqual(
+            join_request.create({"friendName": "one more", "uuid": "u99", "token": token}, ctx).get("error"),
+            "too_many_requests",
+        )
+
+    def test_uuid_claim_from_another_address_does_not_inherit_a_request(self):
+        token = guest_invite.mint({"appId": "9"})["token"]
+        req = join_request.create({"friendName": "Alex", "uuid": "alex", "token": token}, HOME_GUEST)
+        join_request.ack({"reqId": req["reqId"], "accept": True})
+        thief = AuthContext(peer="10.0.4.66", local="10.0.5.42", home=True)
+        stolen = join_request.create({"friendName": "Alex", "uuid": "alex", "token": token}, thief)
+        self.assertNotEqual(stolen.get("reqId"), req["reqId"])
+        self.assertNotEqual(stolen.get("status"), "accepted")
+
+    def test_joinpin_pairs_once_with_a_guest_name(self):
+        token = guest_invite.mint({"appId": "9"})["token"]
+        req = join_request.create({"friendName": "Alex", "uuid": "alex", "token": token}, HOME_GUEST)
+        with mock.patch("host_tuning.sunshine_admin.submit_pin", return_value=(True, "ok")) as submit, mock.patch(
+            "host_tuning.invite._record_guest"
+        ):
+            self.assertEqual(guest_invite.submit_pin({"token": token, "pin": "1234"}, HOME_GUEST).get("error"), "accept_required")
+            self.assertEqual(
+                guest_invite.submit_pin({"reqId": req["reqId"], "pin": "1234"}, HOME_GUEST).get("error"), "not_accepted"
+            )
+            join_request.ack({"reqId": req["reqId"], "accept": True})
+            self.assertTrue(guest_invite.submit_pin({"reqId": req["reqId"], "pin": "1234"}, HOME_GUEST).get("ok"))
+        self.assertEqual(submit.call_count, 1)
+        pin, name, address = submit.call_args[0]
+        self.assertEqual((pin, address), ("1234", "10.0.4.20"))
+        self.assertTrue(name.startswith("GabeSphere guest Alex "))
+
+    def test_rejected_pin_can_be_retried(self):
+        token = guest_invite.mint({"appId": "9"})["token"]
+        req = join_request.create({"friendName": "Alex", "token": token}, HOME_GUEST)
+        join_request.ack({"reqId": req["reqId"], "accept": True})
+        with mock.patch("host_tuning.sunshine_admin.submit_pin", return_value=(False, "pin_invalid")):
+            self.assertEqual(
+                guest_invite.submit_pin({"reqId": req["reqId"], "pin": "12"}, HOME_GUEST).get("error"), "pin_rejected"
+            )
+        with mock.patch("host_tuning.sunshine_admin.submit_pin", return_value=(True, "ok")), mock.patch(
+            "host_tuning.invite._record_guest"
+        ):
+            self.assertTrue(guest_invite.submit_pin({"reqId": req["reqId"], "pin": "1234"}, HOME_GUEST).get("ok"))
 
     def test_no_token_requires_host_accept(self):
         pending = join_request.create(

@@ -151,61 +151,55 @@ class WannaPlayTests(unittest.TestCase):
         self.addCleanup(joined.stop)
         from host_tuning import join_request
 
+        from host_tuning.owner_auth import AuthContext
+
+        alex_signed = AuthContext(
+            peer="10.0.4.20", local="10.0.5.42", home=True, signed=True, device_uuid="friend-a", device_is_guest=True
+        )
+        anonymous = AuthContext(peer="10.0.4.20", local="10.0.5.42", home=True)
+
+        # Claiming a pinged friend's uuid without their signature only asks the host.
+        claim = join_request.create(
+            {"friendName": "Alex", "uuid": "friend-a", "sessionId": started["sessionId"], "appId": "9"},
+            anonymous,
+        )
+        self.assertTrue(claim.get("ok"), claim)
+        self.assertFalse(claim.get("preauth"))
+        self.assertNotEqual(claim.get("status"), "accepted")
+
         auto = join_request.create(
             {
                 "friendName": "Alex",
-                "uuid": "friend-a",
+                "uuid": "friend-a-device",
                 "sessionId": started["sessionId"],
                 "appId": "9",
                 "appName": "Celeste",
-            }
+            },
+            alex_signed,
         )
-        self.assertTrue(auto.get("ok"))
+        self.assertTrue(auto.get("ok"), auto)
         self.assertTrue(auto.get("preauth"))
         self.assertEqual(auto.get("status"), "accepted")
         self.assertEqual(auto.get("playerSlot"), 1)
 
+        # A signed, pinged friend with a stale or missing session id still gets in.
         stale = join_request.create(
-            {
-                "friendName": "Alex",
-                "uuid": "friend-a",
-                "sessionId": "stale-from-previous-send-invite",
-                "appId": "9",
-                "appName": "Celeste",
-            }
+            {"friendName": "Alex", "uuid": "friend-a-2", "sessionId": "stale-from-previous-send-invite", "appId": "9"},
+            alex_signed,
         )
-        self.assertTrue(stale.get("ok"), stale)
-        self.assertTrue(stale.get("preauth"))
-        self.assertEqual(stale.get("status"), "accepted")
-
-        empty_sess = join_request.create(
-            {
-                "friendName": "Alex",
-                "uuid": "friend-a",
-                "appId": "9",
-            }
-        )
-        self.assertTrue(empty_sess.get("ok"))
-        self.assertTrue(empty_sess.get("preauth"))
-        self.assertEqual(empty_sess.get("status"), "accepted")
-
+        self.assertEqual(stale.get("status"), "accepted", stale)
         again = join_request.ack({"reqId": auto["reqId"], "accept": True})
         self.assertTrue(again.get("ok"), again)
         self.assertEqual(again.get("status"), "accepted")
-        self.assertTrue(again.get("accept"))
 
         stranger = join_request.create(
-            {
-                "friendName": "Stranger",
-                "uuid": "not-pinged",
-                "sessionId": started["sessionId"],
-            }
+            {"friendName": "Stranger", "uuid": "not-pinged", "sessionId": started["sessionId"]},
+            AuthContext(peer="10.0.4.77", local="10.0.5.42", home=True),
         )
         self.assertTrue(stranger.get("ok"))
         self.assertFalse(stranger.get("preauth"))
         self.assertNotEqual(stranger.get("status"), "accepted")
-        pending = join_request.pending()
-        ids = [r.get("reqId") for r in pending.get("requests") or []]
+        ids = [r.get("reqId") for r in join_request.pending().get("requests") or []]
         self.assertIn(stranger["reqId"], ids)
         self.assertNotIn(auto["reqId"], ids)
 

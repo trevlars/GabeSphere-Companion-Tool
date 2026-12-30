@@ -1,4 +1,9 @@
-"""Temporary GabeSphere guest invites: mint token, inject PIN, unpair on host quit."""
+"""Temporary GabeSphere guest invites: mint token, enter the accepted guest's PIN, unpair.
+
+INVITE is owner-only (bridge). A token lets a guest ask to join (JOINREQ); it pairs
+nothing by itself. JOINPIN needs the host's Accept for that request (join_request), and
+the guest pairing it creates is recorded and later removed by guest_access.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ from urllib.parse import quote
 
 from host_tuning.config import config_dir
 from host_tuning import client_input
+from host_tuning import guest_access
 from host_tuning import sunshine_admin
 
 INVITE_TTL_SECONDS = 15 * 60
@@ -126,7 +132,16 @@ def _local_lan_ip() -> str:
     return candidates[0] if candidates else ""
 
 
-def mint(payload: Dict[str, Any]) -> Dict[str, Any]:
+SCOPE_HOME = "lan"
+SCOPE_REMOTE = "remote"
+
+
+def mint(payload: Dict[str, Any], ctx: Any = None) -> Dict[str, Any]:
+    """Owner-only (the bridge checks). scope "lan" (default) = guests must be on the PC's
+    home network; "remote" = guests may join over the internet (Internal builds)."""
+    scope = str(payload.get("scope") or SCOPE_HOME).strip().lower()
+    if scope not in (SCOPE_HOME, SCOPE_REMOTE):
+        scope = SCOPE_HOME
     if not sunshine_admin.has_credentials():
         return {
             "ok": False,
@@ -148,16 +163,17 @@ def mint(payload: Dict[str, Any]) -> Dict[str, Any]:
     wan_status = ""
     zt_host = ""
     wan_host = ""
-    try:
-        from host_tuning import wan_setup
+    if scope == SCOPE_REMOTE:
+        try:
+            from host_tuning import wan_setup
 
-        mapped = wan_setup.hosts_for_join(reason="invite")
-        wan_host = str(mapped.get("wanHost") or "") or _public_ip()
-        wan_ready = bool(mapped.get("wanReady"))
-        wan_status = str(mapped.get("status") or "")
-        zt_host = str(mapped.get("zerotierHost") or "")
-    except Exception:
-        wan_host = _public_ip()
+            mapped = wan_setup.hosts_for_join(reason="invite")
+            wan_host = str(mapped.get("wanHost") or "") or _public_ip()
+            wan_ready = bool(mapped.get("wanReady"))
+            wan_status = str(mapped.get("status") or "")
+            zt_host = str(mapped.get("zerotierHost") or "")
+        except Exception:
+            wan_host = _public_ip()
     clients_before = [c["uuid"] for c in sunshine_admin.list_clients()]
     invite = {
         "token": token,
@@ -172,6 +188,8 @@ def mint(payload: Dict[str, Any]) -> Dict[str, Any]:
         "clientsBefore": clients_before,
         "guestUuids": [],
         "ended": False,
+        "scope": scope,
+        "mintedBy": getattr(ctx, "device_uuid", "") or ("loopback" if getattr(ctx, "loopback", False) else ""),
     }
     with _lock:
         data = _load()
@@ -204,12 +222,14 @@ def mint(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception:
         ident = {}
     logging.info(
-        "INVITE minted lan=%s wan=%s zt=%s ready=%s app=%s",
+        "INVITE minted scope=%s lan=%s wan=%s zt=%s ready=%s app=%s by=%s",
+        scope,
         lan_host,
-        wan_host,
+        wan_host or "-",
         zt_host or "-",
         wan_ready,
         app_name,
+        getattr(ctx, "describe", lambda: "-")(),
     )
     return {
         "ok": True,
@@ -226,6 +246,7 @@ def mint(payload: Dict[str, Any]) -> Dict[str, Any]:
         "hostPersona": ident.get("hostPersona") or "",
         "hostAvatarUrl": ident.get("hostAvatarUrl") or "",
         "maxPlayers": 4,
+        "scope": scope,
     }
 
 
@@ -233,112 +254,113 @@ def _q(value: str) -> str:
     return quote(value or "", safe="")
 
 
-def _wanna_play_pin_context(token: str) -> Optional[Dict[str, Any]]:
-    """Wanna-play gamesphere://play?session= tokens are not stored in invites.json."""
-    if not token:
-        return None
-    try:
-        from host_tuning import wanna_play
-
-        session = wanna_play.current_session()
-        if not session or str(session.get("sessionId") or "") != token:
-            return None
-        expires = float(session.get("expires") or 0)
-        if expires and time.time() > expires:
-            return None
-        return {
-            "token": token,
-            "expires": expires or (time.time() + INVITE_TTL_SECONDS),
-            "clientsBefore": [c["uuid"] for c in sunshine_admin.list_clients()],
-            "guestUuids": [],
-            "ended": False,
-            "wannaPlay": True,
-        }
-    except Exception as exc:
-        logging.debug("wanna_play pin context: %s", exc)
-        return None
+_pin_lock = threading.Lock()
 
 
-def submit_pin(payload: Dict[str, Any]) -> Dict[str, Any]:
-    token = str(payload.get("token") or "").strip()
+def submit_pin(payload: Dict[str, Any], ctx: Any = None) -> Dict[str, Any]:
+    """JOINPIN {reqId, pin}: enter an accepted guest's PIN into Sunshine, once."""
+    from host_tuning import join_request
+
+    req_id = str(payload.get("reqId") or "").strip()
     pin = str(payload.get("pin") or "").strip()
-    name = str(payload.get("name") or "GabeSphere Guest")
-    invite = _find(token)
-    wanna_play = False
-    if not invite:
-        invite = _wanna_play_pin_context(token)
-        wanna_play = invite is not None
-    if not invite:
-        logging.info(
-            "JOINPIN invite_not_found token=%s",
-            token[:10] + "…" if len(token) > 10 else (token or "-"),
-        )
-        return {"ok": False, "error": "invite_not_found"}
-    if invite.get("ended"):
+    if not req_id:
+        # Old flow (token, then PIN, then Accept): the token alone no longer pairs anything.
+        logging.info("JOINPIN refused accept_required (no reqId)")
+        return {"ok": False, "error": "accept_required"}
+    grant = join_request.take_pin_grant(req_id, ctx)
+    if not grant.get("ok"):
+        logging.info("JOINPIN refused %s req=%s", grant.get("error"), req_id)
+        return {"ok": False, "error": grant.get("error"), "status": grant.get("status")}
+    row = grant["row"]
+    token = str(row.get("token") or "")
+    scope = str(row.get("scope") or SCOPE_HOME)
+    if token and guest_invite_ended(token):
+        join_request.release_pin_grant(req_id)
         return {"ok": False, "error": "invite_ended"}
-    if time.time() > float(invite.get("expires") or 0):
-        return {"ok": False, "error": "invite_expired"}
-    address = _strip_host_port(str(payload.get("address") or ""))
-    ok, message = sunshine_admin.submit_pin(pin, name, address)
+    name = guest_access.guest_device_name(str(row.get("friendName") or ""), req_id)
+    address = str(getattr(ctx, "peer", "") or "") or _strip_host_port(str(payload.get("address") or ""))
+    # One guest pairing at a time, so the new Sunshine entry is unambiguous.
+    with _pin_lock:
+        ok, message = sunshine_admin.submit_pin(pin, name, address)
     if not ok:
+        join_request.release_pin_grant(req_id)
         return {"ok": False, "error": "pin_rejected", "detail": message}
 
-    # Reply immediately after Sunshine accepts the PIN. Waiting ~3.2s for a new
-    # client UUID made iOS JOINPIN (3s LAN timeout) fail while pairing still ran.
-    if not wanna_play:
-        before = set(invite.get("clientsBefore") or [])
-        threading.Thread(
-            target=_track_guest_uuid,
-            args=(token, before),
-            name="gs-invite-guest-uuid",
-            daemon=True,
-        ).start()
+    # Reply as soon as Sunshine accepts the PIN (the iOS JOINPIN timeout is short) and
+    # record the new client in the background. Its name carries the reqId, so it is found
+    # by name; the sweep also unpairs guest-named clients if this ever misses.
+    threading.Thread(
+        target=_record_guest,
+        args=(name, req_id, token, scope, str(row.get("friendName") or "")),
+        name="gs-invite-guest-uuid",
+        daemon=True,
+    ).start()
+    logging.info("JOINPIN paired guest req=%s scope=%s", req_id, scope)
     return {"ok": True, "guestUuid": ""}
 
 
-def _track_guest_uuid(token: str, before: set) -> None:
-    for _ in range(12):
+def _record_guest(name: str, req_id: str, token: str, scope: str, friend_name: str) -> None:
+    for _ in range(25):
         time.sleep(0.4)
-        invite = _find(token)
-        if not invite or invite.get("ended"):
-            return
         try:
             for client in sunshine_admin.list_clients():
-                uuid = client.get("uuid") or ""
-                if uuid and uuid not in before and uuid not in (invite.get("guestUuids") or []):
-                    invite.setdefault("guestUuids", []).append(uuid)
-                    _replace(invite)
+                if client.get("name") == name and client.get("uuid"):
+                    uuid = client["uuid"]
+                    guest_access.record(
+                        uuid, name=name, req_id=req_id, token=token, scope=scope, friend_name=friend_name
+                    )
+                    if token:
+                        invite = _find(token)
+                        if invite is not None and uuid not in (invite.get("guestUuids") or []):
+                            invite.setdefault("guestUuids", []).append(uuid)
+                            _replace(invite)
                     return
         except Exception as exc:
-            logging.debug("invite track guest: %s", exc)
+            logging.debug("invite record guest: %s", exc)
+    logging.warning("JOINPIN: could not find the guest pairing %r; the sweep will unpair it by name", name)
+
+
+def guest_invite_ended(token: str) -> bool:
+    invite = _find(token)
+    return bool(invite and invite.get("ended"))
 
 
 def end_invite(token: str = "") -> Dict[str, Any]:
+    """INVITEEND: end one invite (or all) and unpair the guests it let in (not trusted ones).
+
+    Anyone may send it: ending access is never an escalation, and the host app sends it at
+    stream teardown. Expired invites are ended at the same time.
+    """
     from host_tuning import join_request as join_req
 
     trusted = set(join_req.trusted_uuids())
     now = time.time()
-    unpaired: List[str] = []
+    ended_tokens: List[str] = []
+    legacy_uuids: List[str] = []
     skipped_trusted: List[str] = []
-    to_unpair: List[str] = []
-    # Mark ended and persist under the lock, then unpair outside it — the
-    # Sunshine admin calls are HTTP and must not block INVITE/JOINPIN.
     with _lock:
         data = _load()
         remaining = []
         for invite in data.get("invites", []):
             match = (not token) or invite.get("token") == token
-            if match or invite.get("expires", 0) < now:
+            if match or float(invite.get("expires", 0) or 0) < now:
+                ended_tokens.append(str(invite.get("token") or ""))
                 for uuid in invite.get("guestUuids") or []:
                     if uuid in trusted:
                         skipped_trusted.append(uuid)
-                        continue
-                    to_unpair.append(uuid)
+                    else:
+                        legacy_uuids.append(uuid)
                 invite["ended"] = True
             remaining.append(invite)
         data["invites"] = remaining[-20:]
         _save(data)
-    for uuid in to_unpair:
+    result = guest_access.unpair_guests("invite ended", tokens=ended_tokens)
+    unpaired = list(result.get("unpaired") or [])
+    # Guests recorded before guests.json existed only live in invites.json.
+    registered = {g.get("uuid") for g in guest_access.registered()}
+    for uuid in legacy_uuids:
+        if uuid in unpaired or uuid in registered:
+            continue
         if sunshine_admin.unpair(uuid):
             unpaired.append(uuid)
     return {"ok": True, "unpaired": unpaired, "keptTrusted": skipped_trusted}
@@ -349,8 +371,14 @@ def on_session_stop() -> None:
 
     Ending every invite on Sunshine log stop made P2 JOINPIN fail with invite_not_found
     when the host shared a link then briefly stopped the stream (or Sunshine flickered).
-    Explicit INVITEEND from the host app still unpairs guests and ends invites.
+    Explicit INVITEEND from the host app still unpairs guests and ends invites, and
+    guest_access unpairs every guest once the session has stayed stopped for its grace
+    period (a host app that crashed never sends INVITEEND).
     """
+    try:
+        guest_access.on_host_session_stop()
+    except Exception as exc:
+        logging.debug("guest_access on_session_stop: %s", exc)
     try:
         from host_tuning import wanna_play
 
@@ -371,14 +399,26 @@ def on_session_stop() -> None:
         logging.debug("wan_setup on_session_stop: %s", exc)
 
 
-def is_active_invite_token(token: str) -> bool:
-    """True for a live gamesphere://join token (not ended, still within INVITE TTL)."""
+def on_session_start() -> None:
+    try:
+        guest_access.on_host_session_start()
+    except Exception as exc:
+        logging.debug("guest_access on_session_start: %s", exc)
+
+
+def live_invite(token: str) -> Optional[Dict[str, Any]]:
+    """The invite for a live token (not ended, within TTL), else None."""
     invite = _find((token or "").strip())
     if not invite or invite.get("ended"):
-        return False
+        return None
     if time.time() > float(invite.get("expires") or 0):
-        return False
-    return True
+        return None
+    return invite
+
+
+def is_active_invite_token(token: str) -> bool:
+    """True for a live gamesphere://join token (not ended, still within INVITE TTL)."""
+    return live_invite(token) is not None
 
 
 def _find(token: str) -> Optional[Dict[str, Any]]:

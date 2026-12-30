@@ -1,7 +1,17 @@
-"""Trusted-friend join requests: JOINREQ / JOINPENDING / JOINACK / JOINSTATUS.
+"""Guest join requests: JOINREQ / JOINPENDING / JOINACK / JOINSTATUS, and the PIN grant.
 
-LAN rendezvous so a paired friend can ask the streaming host to Accept/Decline
-without minting a one-shot invite token each time.
+Order of a guest join (SphereShare):
+
+1. The host's app mints an invite (owner-signed INVITE) and shares the link.
+2. The guest's app sends JOINREQ with the invite token. Nothing is paired yet.
+3. The host sees it (owner-signed JOINPENDING) and accepts it (owner-signed JOINACK).
+4. Only then may that guest send one JOINPIN, from the same address, within
+   JOIN_TTL_SECONDS; the Companion enters its PIN into Sunshine (invite.submit_pin).
+
+An invite token alone never pairs anything and is never auto-accepted. A home-only
+invite (scope "lan") refuses requests that don't come from the PC's home network.
+Requests without a token must be signed by a paired device: the owner's own devices
+are accepted at once, a trusted guest still waits for the host.
 """
 
 from __future__ import annotations
@@ -124,51 +134,105 @@ def _find_active_request(
     return best
 
 
-def _should_auto_joinack(payload: Dict[str, Any], client_uuid: str, session_id: str) -> bool:
-    """Wanna-play preauth, or a fresh gamesphere://join invite token within TTL."""
+MAX_PENDING_PER_TOKEN = 6
+
+
+def _ctx_owner(ctx: Any) -> bool:
+    return True if ctx is None else bool(getattr(ctx, "owner", False))
+
+
+def _ctx_home(ctx: Any) -> bool:
+    return True if ctx is None else bool(getattr(ctx, "home", False))
+
+
+def _ctx_peer(ctx: Any) -> str:
+    return "" if ctx is None else str(getattr(ctx, "peer", "") or "")
+
+
+def _token_scope(token: str) -> Optional[str]:
+    """Scope of a live invite or Wanna-play session token, None when it is not live."""
+    invite = guest_invite.live_invite(token)
+    if invite is not None:
+        return str(invite.get("scope") or guest_invite.SCOPE_HOME)
     try:
         from host_tuning import wanna_play
 
-        if wanna_play.is_preauthorized(uuid=client_uuid, session_id=session_id):
-            return True
+        session = wanna_play.current_session() or {}
+        if token and str(session.get("sessionId") or "") == token:
+            expires = float(session.get("expires") or 0)
+            if not expires or time.time() <= expires:
+                return str(session.get("scope") or guest_invite.SCOPE_HOME)
     except Exception:
-        logging.exception("JOINREQ wanna_play preauth check")
-    invite_token = str(
-        payload.get("token") or payload.get("inviteToken") or session_id or ""
-    ).strip()
-    if invite_token and guest_invite.is_active_invite_token(invite_token):
-        logging.info("JOINREQ invite auto-accept token=%s", invite_token[:10] + "…" if len(invite_token) > 10 else invite_token)
+        logging.exception("JOINREQ wanna_play session check")
+    return None
+
+
+def _should_auto_joinack(ctx: Any) -> bool:
+    """Only the owner's own devices skip the host's Accept, plus signed Wanna-play
+    preauth friends. An unsigned uuid claim or an invite token never does."""
+    if ctx is not None and getattr(ctx, "loopback", False):
+        return False
+    if _ctx_owner(ctx) and ctx is not None and getattr(ctx, "signed", False):
         return True
+    if ctx is not None and getattr(ctx, "signed", False) and getattr(ctx, "device_uuid", ""):
+        try:
+            from host_tuning import wanna_play
+
+            return bool(wanna_play.is_preauthorized(uuid=str(ctx.device_uuid)))
+        except Exception:
+            logging.exception("JOINREQ wanna_play preauth check")
     return False
 
 
-def create(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Friend posts a join request. Host polls JOINPENDING."""
+def create(payload: Dict[str, Any], ctx: Any = None) -> Dict[str, Any]:
+    """Guest posts a join request. The host polls JOINPENDING and answers with JOINACK."""
     now = time.time()
     friend_name = str(payload.get("friendName") or payload.get("name") or "Friend").strip() or "Friend"
+    friend_name = " ".join(friend_name.split())[:40]
     steam_id = str(payload.get("steamId") or "").strip()
     app_id = str(payload.get("appId") or "").strip()
     app_name = str(payload.get("appName") or "").strip()
-    client_name = str(payload.get("clientName") or "").strip()
+    client_name = str(payload.get("clientName") or "").strip()[:40]
     host_id = str(payload.get("hostId") or "").strip()
     client_uuid = str(payload.get("uuid") or payload.get("guestUuid") or "").strip()
-    session_id = str(payload.get("sessionId") or payload.get("session") or payload.get("token") or "").strip()
+    token = str(
+        payload.get("token")
+        or payload.get("inviteToken")
+        or payload.get("sessionId")
+        or payload.get("session")
+        or ""
+    ).strip()
     lan_hint = guest_invite._strip_host_port(str(payload.get("lanHost") or "").strip())
     role = str(payload.get("role") or "guest").strip().lower()
     if role not in ("guest", "buddy"):
         role = "guest"
+    peer = _ctx_peer(ctx)
+    signed = ctx is None or bool(getattr(ctx, "signed", False)) or bool(getattr(ctx, "loopback", False))
 
-    try:
-        from host_tuning import couch_coop
-
-        stream_live = couch_coop.stream_active()
-    except Exception:
-        stream_live = False
+    # A signed request from one of the owner's devices or a trusted guest needs no invite.
+    signed_member = signed and not (
+        ctx is not None
+        and getattr(ctx, "device_is_guest", False)
+        and str(getattr(ctx, "device_uuid", "")) not in trusted_uuids()
+    )
+    scope = _token_scope(token) if token else None
+    if scope is None:
+        if not signed_member:
+            error = "invite_not_found" if token else "token_required"
+            logging.info("JOINREQ refused %s peer=%s", error, peer or "-")
+            return {"ok": False, "error": error}
+        scope = guest_invite.SCOPE_REMOTE
+    if scope == guest_invite.SCOPE_HOME and not _ctx_home(ctx):
+        logging.info("JOINREQ refused home_network_required peer=%s", peer or "-")
+        return {"ok": False, "error": "home_network_required"}
 
     req_id = ""
     with _lock:
         data = _load()
         existing = _find_active_request(data, client_uuid, steam_id, now)
+        if existing and str(existing.get("peer") or "") != peer:
+            # A uuid or Steam id is only a claim; never hand another address someone's request.
+            existing = None
         if existing and str(existing.get("status") or "") == "accepted":
             ident = _identity_fields()
             grant = _ack_payload_from_row(existing, accept=True, ident=ident)
@@ -180,25 +244,6 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
             )
             return grant
 
-        if stream_live and not session_id and not _should_auto_joinack(payload, client_uuid, session_id):
-            if existing and str(existing.get("status") or "") == "pending":
-                logging.info(
-                    "JOINREQ stream active — reusing pending id=%s uuid=%s (no session)",
-                    existing.get("reqId"),
-                    client_uuid or "-",
-                )
-                return {
-                    "ok": True,
-                    "reqId": existing.get("reqId"),
-                    "expiresIn": max(0, int(float(existing.get("expires") or 0) - now)),
-                    "preauth": False,
-                }
-            logging.info(
-                "JOINREQ rejected no_session uuid=%s (stream active, not preauth)",
-                client_uuid or "-",
-            )
-            return {"ok": False, "error": "no_session"}
-
         requests: List[Dict[str, Any]] = []
         for r in data.get("requests", []):
             if float(r.get("expires") or 0) < now:
@@ -206,6 +251,13 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
                     r["status"] = "expired"
                 continue
             requests.append(r)
+
+        if token and not (existing and str(existing.get("status") or "") == "pending"):
+            open_for_token = sum(
+                1 for r in requests if r.get("status") == "pending" and str(r.get("token") or "") == token
+            )
+            if open_for_token >= MAX_PENDING_PER_TOKEN:
+                return {"ok": False, "error": "too_many_requests"}
 
         if existing and str(existing.get("status") or "") == "pending":
             req = existing
@@ -221,19 +273,12 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
                 req["clientName"] = client_name
             if host_id:
                 req["hostId"] = host_id
-            if session_id:
-                req["sessionId"] = session_id
             if lan_hint:
                 req["lanHost"] = lan_hint
             req["expires"] = now + JOIN_TTL_SECONDS
             data["requests"] = requests[-30:]
             _save(data)
-            logging.info(
-                "JOINREQ idempotent pending id=%s uuid=%s session=%s",
-                req_id,
-                client_uuid or "-",
-                session_id or "-",
-            )
+            logging.info("JOINREQ idempotent pending id=%s uuid=%s", req_id, client_uuid or "-")
         else:
             req_id = secrets.token_urlsafe(10).replace("-", "")[:14]
             try:
@@ -253,7 +298,12 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "clientName": client_name,
                 "hostId": host_id,
                 "uuid": client_uuid,
-                "sessionId": session_id,
+                "sessionId": token,
+                "token": token,
+                "scope": scope,
+                "peer": peer,
+                "home": _ctx_home(ctx),
+                "signedBy": str(getattr(ctx, "device_uuid", "") or "") if ctx is not None else "",
                 "lanHost": lan_hint or guest_invite._local_lan_ip(),
                 "httpsPort": client_input.safe_port(payload.get("httpsPort")),
                 "role": role,
@@ -264,15 +314,15 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
             data["requests"] = requests[-30:]
             _save(data)
     logging.info(
-        "JOINREQ id=%s friend=%s app=%s uuid=%s session=%s",
+        "JOINREQ id=%s friend=%s app=%s scope=%s home=%s",
         req_id,
         friend_name,
         app_name or app_id,
-        client_uuid or "-",
-        session_id or "-",
+        scope,
+        _ctx_home(ctx),
     )
     try:
-        if _should_auto_joinack(payload, client_uuid, session_id):
+        if _should_auto_joinack(ctx):
             auto = ack(
                 {
                     "reqId": req_id,
@@ -284,32 +334,13 @@ def create(payload: Dict[str, Any]) -> Dict[str, Any]:
                     "lanHost": req.get("lanHost") or guest_invite._local_lan_ip(),
                 }
             )
-            if not auto.get("ok"):
-                # Host Accept raced auto-JOINACK — still a grant, not a reject.
-                st = status({"reqId": req_id})
-                if str(st.get("status") or "") == "accepted":
-                    auto = dict(st)
-                    auto["ok"] = True
-                    auto["accept"] = True
             if auto.get("ok") and str(auto.get("status") or "") == "accepted":
                 auto["preauth"] = True
                 auto["reqId"] = req_id
-                logging.info(
-                    "JOINREQ auto-JOINACK id=%s uuid=%s ok=%s status=%s",
-                    req_id,
-                    client_uuid,
-                    auto.get("ok"),
-                    auto.get("status"),
-                )
+                logging.info("JOINREQ auto-JOINACK id=%s (signed by %s)", req_id, ctx.describe())
                 return auto
-            logging.warning(
-                "JOINREQ auto-JOINACK incomplete id=%s err=%s status=%s — leaving pending",
-                req_id,
-                auto.get("error"),
-                auto.get("status"),
-            )
     except Exception:
-        logging.exception("JOINREQ preauth check")
+        logging.exception("JOINREQ auto-accept")
     return {"ok": True, "reqId": req_id, "expiresIn": JOIN_TTL_SECONDS, "preauth": False}
 
 
@@ -335,6 +366,8 @@ def pending() -> Dict[str, Any]:
                         "clientName": r.get("clientName"),
                         "role": r.get("role") or "guest",
                         "expiresIn": max(0, int(float(r.get("expires") or 0) - now)),
+                        "network": "home" if r.get("home") else "internet",
+                        "scope": r.get("scope") or guest_invite.SCOPE_HOME,
                     }
                 )
         if changed:
@@ -416,7 +449,11 @@ def _ack_payload_from_row(row: Dict[str, Any], *, accept: bool, ident: Dict[str,
         "hostSteamId": ident.get("hostSteamId") or "",
         "hostPersona": ident.get("hostPersona") or "",
         "hostAvatarUrl": ident.get("hostAvatarUrl") or "",
+        "scope": row.get("scope") or guest_invite.SCOPE_HOME,
     }
+    if result["scope"] == guest_invite.SCOPE_HOME:
+        result["wanHost"] = ""
+        result["zerotierHost"] = ""
     return result
 
 
@@ -476,6 +513,9 @@ def ack(payload: Dict[str, Any]) -> Dict[str, Any]:
                 found["lanHost"] = lan_host
             # Give friend a bit more time to poll + resume
             found["expires"] = now + JOIN_TTL_SECONDS
+            # Accepting is what allows this guest's one JOINPIN.
+            found["pinUntil"] = now + JOIN_TTL_SECONDS
+            found["pinUsed"] = False
             # Host decides the seat kind at Accept time ("Player 2" vs "Buddy"); falls back to what the guest asked for.
             if role_override:
                 found["role"] = role_override
@@ -563,22 +603,50 @@ def status(payload: Dict[str, Any]) -> Dict[str, Any]:
             break
     if not row:
         return {"ok": False, "error": "not_found", "status": "not_found"}
+    if st_out != "accepted":
+        return {"ok": True, "reqId": req_id, "status": st_out}
     ident = _identity_fields()
-    return {
-        "ok": True,
-        "reqId": req_id,
-        "status": st_out,
-        "appId": row.get("appId") or "",
-        "appName": row.get("appName") or "",
-        "lanHost": row.get("lanHost") or ident.get("lanHost") or "",
-        "wanHost": ident.get("wanHost") or "",
-        "zerotierHost": ident.get("zerotierHost") or "",
-        "httpsPort": int(row.get("httpsPort") or 47984),
-        "hostId": row.get("hostId") or "",
-        "playerSlot": int(row.get("playerSlot") or 0),
-        "role": row.get("role") or "guest",
-        "maxPlayers": 4,
-        "hostSteamId": ident.get("hostSteamId") or "",
-        "hostPersona": ident.get("hostPersona") or "",
-        "hostAvatarUrl": ident.get("hostAvatarUrl") or "",
-    }
+    result = _ack_payload_from_row(row, accept=True, ident=ident)
+    result["status"] = st_out
+    return result
+
+
+def take_pin_grant(req_id: str, ctx: Any = None) -> Dict[str, Any]:
+    """Claim the single JOINPIN the host's Accept allows. Returns {"ok", "row"} or an error."""
+    req_id = (req_id or "").strip()
+    if not req_id:
+        return {"ok": False, "error": "accept_required"}
+    now = time.time()
+    with _lock:
+        data = _load()
+        row = next((r for r in data.get("requests", []) if r.get("reqId") == req_id), None)
+        if row is None:
+            return {"ok": False, "error": "not_found"}
+        status_now = str(row.get("status") or "pending")
+        if status_now != "accepted":
+            return {"ok": False, "error": "not_accepted", "status": status_now}
+        if row.get("pinUsed"):
+            return {"ok": False, "error": "pin_already_used"}
+        if now > float(row.get("pinUntil") or 0):
+            return {"ok": False, "error": "accept_expired"}
+        scope = str(row.get("scope") or guest_invite.SCOPE_HOME)
+        peer = _ctx_peer(ctx)
+        if scope == guest_invite.SCOPE_HOME:
+            if not _ctx_home(ctx):
+                return {"ok": False, "error": "home_network_required"}
+            if row.get("peer") and peer and str(row.get("peer")) != peer:
+                return {"ok": False, "error": "peer_mismatch"}
+        row["pinUsed"] = True
+        _save(data)
+        return {"ok": True, "row": dict(row)}
+
+
+def release_pin_grant(req_id: str) -> None:
+    """Sunshine refused the PIN, so nothing was paired: let the guest try again."""
+    with _lock:
+        data = _load()
+        for row in data.get("requests", []):
+            if row.get("reqId") == req_id and row.get("status") == "accepted":
+                row["pinUsed"] = False
+                _save(data)
+                return

@@ -274,7 +274,7 @@ class InviteTokenTests(unittest.TestCase):
                 "status": "Remote join is on — game ports mapped via UPnP for this session only.",
             },
         ), mock.patch("host_tuning.host_identity.snapshot", return_value={}):
-            result = guest_invite.mint({"appName": "Celeste", "appId": "9"})
+            result = guest_invite.mint({"appName": "Celeste", "appId": "9", "scope": "remote"})
         self.assertTrue(result["ok"])
         self.assertGreaterEqual(len(result["token"]), 16)
         self.assertIn("lan=10.0.5.42", result["joinURL"])
@@ -283,6 +283,26 @@ class InviteTokenTests(unittest.TestCase):
         self.assertIn("host=10.0.5.42", result["joinURL"])
         self.assertTrue(result["wanReady"])
         self.assertNotIn("47990", result["joinURL"])
+
+    def test_home_only_mint_never_maps_ports(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        from host_tuning import invite as guest_invite
+
+        with mock.patch("host_tuning.invite.config_dir", return_value=tmp.name), mock.patch(
+            "host_tuning.sunshine_admin.has_credentials", return_value=True
+        ), mock.patch("host_tuning.sunshine_admin.list_clients", return_value=[]), mock.patch(
+            "host_tuning.invite._local_lan_ip", return_value="10.0.5.42"
+        ), mock.patch("host_tuning.wan_setup.hosts_for_join") as mapped, mock.patch(
+            "host_tuning.invite._public_ip"
+        ) as public, mock.patch("host_tuning.host_identity.snapshot", return_value={}):
+            result = guest_invite.mint({"appName": "Celeste", "appId": "9"})
+        mapped.assert_not_called()
+        public.assert_not_called()
+        self.assertEqual(result["scope"], "lan")
+        self.assertEqual(result["wanHost"], "")
+        self.assertNotIn("wan=", result["joinURL"])
+        self.assertNotIn("zt=", result["joinURL"])
 
 
 if __name__ == "__main__":

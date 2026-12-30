@@ -199,20 +199,32 @@ def dedupe_named_devices() -> int:
 
 
 def list_clients() -> List[Dict[str, str]]:
+    return list_clients_checked()[1]
+
+
+def list_clients_checked() -> Tuple[bool, List[Dict[str, str]]]:
+    """(Sunshine answered, clients). An empty list with False means "unknown", not "none"."""
     status, parsed = _request("GET", "/api/clients/list")
     if status != 200:
-        return []
+        return False, []
     rows = []
+    recognised = False
     if isinstance(parsed, dict):
         for key in ("named_certs", "named_devices", "clients", "devices"):
             value = parsed.get(key)
             if isinstance(value, list):
                 rows = value
+                recognised = True
                 break
         if not rows and isinstance(parsed.get("named_cert"), list):
             rows = parsed["named_cert"]
+            recognised = True
     elif isinstance(parsed, list):
         rows = parsed
+        recognised = True
+    if not recognised:
+        # A reply in a format we don't know must not read as "nobody is paired".
+        return False, []
     out: List[Dict[str, str]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -221,7 +233,7 @@ def list_clients() -> List[Dict[str, str]]:
         name = str(row.get("name") or row.get("client_name") or "")
         if uuid:
             out.append({"uuid": uuid, "name": name})
-    return out
+    return True, out
 
 
 def unpair(uuid: str) -> bool:
